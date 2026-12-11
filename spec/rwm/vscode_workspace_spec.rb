@@ -94,16 +94,30 @@ RSpec.describe Rwm::VscodeWorkspace do
       end
     end
 
-    it "handles corrupted existing file gracefully" do
+    it "leaves a file it cannot parse untouched and says so" do
       Dir.mktmpdir("test-workspace") do |dir|
         ws = described_class.new(dir)
-        File.write(ws.file_path, "not valid json{{{")
+        content = %({\n  "folders": [{ "path": "." }],\n  "settings": { "editor.tabSize": 2 },\n}\n)
+        File.write(ws.file_path, content)
 
-        ws.generate([])
+        result = nil
+        expect { result = ws.generate([]) }.to output(/not valid JSON.*left unchanged/).to_stderr
 
-        data = JSON.parse(File.read(ws.file_path))
-        expect(data["folders"]).to eq([{ "path" => "." }])
-        expect(data["settings"]).to eq({})
+        expect(result).to be false
+        expect(File.read(ws.file_path)).to eq(content)
+      end
+    end
+
+    it "leaves a file whose top level is not an object untouched" do
+      Dir.mktmpdir("test-workspace") do |dir|
+        ws = described_class.new(dir)
+        File.write(ws.file_path, "[]\n")
+
+        result = nil
+        expect { result = ws.generate([]) }.to output(/left unchanged/).to_stderr
+
+        expect(result).to be false
+        expect(File.read(ws.file_path)).to eq("[]\n")
       end
     end
   end

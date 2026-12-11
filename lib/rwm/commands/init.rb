@@ -95,8 +95,7 @@ module Rwm
       end
 
       def generate_vscode_workspace(root)
-        VscodeWorkspace.new(root).generate([])
-        puts "Created #{File.basename(root)}.code-workspace"
+        puts "Created #{File.basename(root)}.code-workspace" if VscodeWorkspace.new(root).generate([])
       end
 
       def update_gitignore(root)
