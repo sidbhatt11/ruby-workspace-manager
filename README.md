@@ -5,7 +5,7 @@
 
 # RWM — Ruby Workspace Manager
 
-A monorepo tool for Ruby, inspired by [Nx](https://nx.dev). Convention-over-configuration, zero runtime dependencies, delegates to Rake.
+A monorepo tool for Ruby, inspired by [Nx](https://nx.dev). Convention-over-configuration, no third-party dependencies, delegates to Rake.
 
 RWM discovers packages in your repository, builds a dependency graph from Gemfiles, runs tasks in parallel respecting dependency order, detects which packages are affected by a change, and caches results so unchanged work is never repeated.
 
@@ -94,7 +94,7 @@ The `.rwm/` directory is created automatically and gitignored by `rwm init`. It 
 
 ## Design philosophy
 
-**Zero runtime dependencies.** RWM depends only on Ruby's standard library and Bundler (which ships with Ruby). No Thor, no custom graph library — `TSort` from stdlib handles topological sorting. Installing RWM adds nothing to your dependency tree.
+**No third-party dependencies.** RWM depends only on what ships with Ruby: the standard library, Bundler, and `tsort` for topological sorting. No Thor, no custom graph library. The gemspec does declare `tsort`, because Ruby 4 ships it as a bundled gem rather than as part of the default library and bundled gems have to be declared. It is already present on a standard Ruby install, so installing RWM downloads nothing else.
 
 **No configuration file.** The git root is the workspace root. Libraries go in `libs/`, applications go in `apps/`. The dependency graph comes from Gemfiles. The conventions are the configuration.
 
@@ -115,7 +115,7 @@ RWM collects no data — no telemetry, no update checks, nothing, ever. If it he
 - **[Nx](https://nx.dev)** — The JavaScript monorepo tool that inspired RWM's workspace model, affected detection, and task caching.
 - **[DJB's redo](https://cr.yp.to/redo.html)** — Build system that pioneered content-hash-based caching. RWM's task cache uses the same principle.
 - **[Bazel](https://bazel.build/)** — Google's build tool. RWM borrows content-addressable caching but trades Bazel's complexity for convention-over-configuration.
-- **[TSort](https://ruby-doc.org/stdlib/libdoc/tsort/rdoc/TSort.html)** — Ruby stdlib module implementing Tarjan's algorithm. Used for topological sorting and cycle detection.
+- **[TSort](https://ruby-doc.org/stdlib/libdoc/tsort/rdoc/TSort.html)** — Module shipped with Ruby implementing Tarjan's algorithm. Used for topological sorting and cycle detection.
 - **[Bundler](https://bundler.io/)** — RWM reads Gemfiles using Bundler's DSL parser and relies on Bundler's dependency resolution at runtime.
 - **[Overcommit](https://github.com/sds/overcommit)** — Git hook manager that RWM integrates with when present.
 - **[Lerna](https://lerna.js.org/)** — The original JavaScript monorepo tool. RWM's `bootstrap` command is inspired by `lerna bootstrap`.

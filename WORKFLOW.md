@@ -121,7 +121,7 @@ Some decisions are non-negotiable once made by the human. Examples from this pro
 - Convention over configuration (no `.rwm.yml`)
 - `libs/` and `apps/` directory structure
 - No `rwm_app` helper (apps are leaf nodes)
-- Zero runtime dependencies
+- No third-party runtime dependencies
 
 The AI respects these constraints and does not re-propose alternatives unless explicitly asked for a fresh perspective.
 
