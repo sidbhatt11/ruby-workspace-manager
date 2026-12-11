@@ -6,7 +6,7 @@ This document describes how this project is developed using AI-assisted pair pro
 
 The human is the architect. The AI is the builder. The human decides *what* to build and *why*. The AI handles *how* — writing code, running tests, managing git — but every meaningful decision is made or approved by the human.
 
-AI-generated code is held to the same standard as human-written code. It goes through the same tests, the same review, and the same CI pipeline. The commit history attributes AI contributions via `Co-Authored-By` trailers.
+AI-generated code is held to the same standard as human-written code. It goes through the same tests, the same review, and the same CI pipeline. See [How to read the commit history](#how-to-read-the-commit-history) for how AI contributions show up in the log.
 
 ## Roles
 
@@ -35,14 +35,14 @@ Large changes start with a plan. The process varies by scope:
 
 **Medium changes** (new flag, bug fix, refactor): Brief discussion. The human describes the goal, the AI may ask clarifying questions or propose an approach, then implements.
 
-**Large changes** (new commands, architectural changes, multi-file refactors): A written plan is created first, either in Claude Code's plan mode or as a `TODO.md` file. The plan includes:
+**Large changes** (new commands, architectural changes, multi-file refactors): A written plan is created first, either in Claude Code's plan mode or as a GitHub issue. The plan includes:
 - What files will be changed and how
 - What tests will be added
 - What the verification steps are
 
-The plan is reviewed and approved by the human before implementation begins. Plans are temporary artifacts — they are deleted after the work is complete.
+The plan is reviewed and approved by the human before implementation begins. Plan-mode plans are temporary and are not kept. Issues are closed when the work lands.
 
-**Feature exploration** (future work, not yet committed to): Ideas are captured in `TO_PLAN.md` with investigation questions and goals. These are picked up in future sessions.
+**Feature exploration** (future work, not yet committed to): Ideas are filed as GitHub issues outside the current milestone, with the open questions written down. These are picked up in future sessions.
 
 ### 2. Implementation
 
@@ -72,7 +72,7 @@ The test suite is the source of truth for correctness:
 - **Edge cases are tested.** Empty inputs, missing files, concurrent access, error paths.
 - **Tests run in random order** (`--order rand`) to catch hidden dependencies between tests.
 - **The full suite must pass before any push.** No exceptions. If a test fails, it's fixed before moving on.
-- **Coverage is monitored** but not gated. We aim for high coverage (~90%+) but don't block on a specific number.
+- **Coverage is gated.** The suite fails below 90% line or 80% branch coverage (`spec/spec_helper.rb`).
 
 ### 5. Documentation
 
@@ -88,7 +88,7 @@ Documentation is treated as a first-class deliverable:
 The release process:
 
 1. Version bump in `lib/rwm/version.rb`
-2. CHANGELOG.md updated with all changes since the last release
+2. CHANGELOG.md updated with all changes since the last release, including the compare links at the bottom (`spec/rwm/changelog_spec.rb` checks them)
 3. Full test suite passes
 4. Commit and push
 5. Git tag created and pushed
@@ -102,7 +102,7 @@ The AI handles steps 1-7. The human handles step 8. This keeps the human in cont
 
 ### Git
 
-- All commits include `Co-Authored-By: Claude Opus 4.6 <noreply@anthropic.com>` (or the model version used)
+- Commits carry no trailers. Commits up to 12 July 2026 include a `Co-Authored-By: Claude ... <noreply@anthropic.com>` trailer naming the model used
 - Commits use `--no-gpg-sign`
 - Commit messages are concise: imperative subject line, optional body explaining *why*
 - Related commits may be squashed if the history is noisy (e.g., 9 iterative README edits → 1 clean commit)
@@ -127,9 +127,11 @@ The AI respects these constraints and does not re-propose alternatives unless ex
 
 ## How to read the commit history
 
-Every commit authored with the `Co-Authored-By` trailer was produced in an AI-assisted session. The human reviewed and approved each change before it was committed. The commit message describes what changed; the conversation that led to it is not preserved in the repo.
+Up to 12 July 2026 (`cf5e769`), every commit produced in an AI-assisted session carries a `Co-Authored-By` trailer. Commits from that period without one were made by the human independently or by Dependabot.
 
-Commits without the trailer were made by the human independently.
+After that date no trailers are added, so a missing trailer says nothing about how a commit was made.
+
+In both periods the human reviewed and approved each change before it was committed. The commit message describes what changed; the conversation that led to it is not preserved in the repo.
 
 ## Local setup
 
