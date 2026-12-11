@@ -135,6 +135,14 @@ RSpec.describe Rwm::DependencyGraph do
       end
     end
 
+    it "does not call a dependency on an unknown package a cycle" do
+      graph = graph_with(%w[a], [%w[a ghost]])
+
+      expect { graph.execution_levels }.to raise_error(Rwm::Error, /ghost/) do |error|
+        expect(error).not_to be_a(Rwm::CycleError)
+      end
+    end
+
     it "names the cycle in the error raised by execution_levels" do
       graph = graph_with(%w[alpha beta], [%w[alpha beta], %w[beta alpha]])
       expect { graph.execution_levels }.to raise_error(Rwm::CycleError, /alpha → beta → alpha/)

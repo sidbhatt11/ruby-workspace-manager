@@ -82,8 +82,10 @@ module Rwm
       raise CycleError, cycles
     end
 
-    # Each dependency cycle as an ordered list of package names: every entry
-    # depends on the next, and the last depends on the first.
+    # One cycle per group of mutually dependent packages, as an ordered list of
+    # names: every entry depends on the next, and the last depends on the first.
+    # Where cycles overlap, only the shortest loop through the group's
+    # alphabetically first member is listed.
     def cycles
       each_strongly_connected_component.filter_map do |component|
         next if component.size == 1 && !dependencies(component.first).include?(component.first)
@@ -106,7 +108,13 @@ module Rwm
           dependencies(name).all? { |dep| placed.include?(dep) }
         end
 
-        raise CycleError, cycles if level.empty?
+        if level.empty?
+          found = cycles
+          raise CycleError, found unless found.empty?
+
+          unknown = remaining.flat_map { |name| dependencies(name) }.uniq - @packages.keys
+          raise Error, "Unable to resolve execution levels: no such package(s) #{unknown.sort.join(", ")}"
+        end
 
         level.each { |name| placed.add(name) }
         levels << level.sort

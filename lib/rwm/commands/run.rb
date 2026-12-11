@@ -158,13 +158,15 @@ module Rwm
             @buffered = true
           end
           opts.on("--concurrency N", Integer, "Max parallel workers (default: processor count)") do |n|
-            raise OptionParser::InvalidArgument, "must be 1 or greater" if n < 1
-
             @concurrency = n
           end
         end
 
         parser.parse!(@argv)
+
+        if @concurrency && @concurrency < 1
+          raise Rwm::Error, "--concurrency must be 1 or greater (got #{@concurrency})"
+        end
       end
     end
   end

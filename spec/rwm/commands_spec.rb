@@ -731,10 +731,10 @@ RSpec.describe "Commands" do
     end
 
     it "rejects --concurrency below 1 before doing any work" do
-      expect { described_class.new(["--concurrency", "0", "ping"]) }
-        .to raise_error(OptionParser::InvalidArgument, /--concurrency/)
-      expect { described_class.new(["--concurrency", "-1", "ping"]) }
-        .to raise_error(OptionParser::InvalidArgument, /--concurrency/)
+      [%w[--concurrency 0 ping], %w[--concurrency=0 ping], %w[--concurrency -1 ping]].each do |argv|
+        expect { described_class.new(argv) }
+          .to raise_error(Rwm::Error, /--concurrency must be 1 or greater/)
+      end
     end
 
     it "respects --concurrency option" do
