@@ -28,14 +28,16 @@ rwm run spec --concurrency 4
 
 ## Output modes
 
-**Streaming (default)** — Output is printed as it happens, prefixed with the package name:
+**Interleaved (default)** — Each package's output is printed when that package finishes, every line prefixed with the package name. Output is not streamed live: a long-running task prints nothing until it exits ([#16](https://github.com/sidbhatt11/ruby-workspace-manager/issues/16) tracks live streaming).
+
+With two packages:
 
 ```
 [auth] 5 examples, 0 failures
 [billing] 3 examples, 0 failures
 ```
 
-**Buffered** — Each package's output is collected and printed as a complete block when it finishes. Failed packages have their output sent to stderr:
+**Buffered** — The same timing, but each package's output is printed as one labelled block (`==> [name]`), and failed packages have their output sent to stderr:
 
 ```sh
 rwm run spec --buffered
@@ -90,7 +92,16 @@ Change a single file in `auth` and the hashes of `billing` and `api` change auto
 
 True redo tracks exactly which files a build step read during execution. RWM hashes every git-tracked file in the package directory. This means editing a README invalidates the spec cache even though RSpec never reads it.
 
-This is a deliberate tradeoff. File-level read tracking would require filesystem interception (`strace`, `dtrace`, FUSE), which contradicts the zero-dependency philosophy. Package-level hashing may give false invalidations (unnecessary re-runs) but never false cache hits (skipping when it shouldn't).
+This is a deliberate tradeoff. File-level read tracking would require filesystem interception (`strace`, `dtrace`, FUSE), which contradicts the no-third-party-dependencies philosophy. Package-level hashing gives false invalidations (unnecessary re-runs). In exchange it does not miss a change to any git-visible file in the package or in its workspace dependencies, as long as the dependency graph is current (see [caching and staleness](getting-started.md#caching-and-staleness)).
+
+What the hash does **not** cover:
+
+- the Ruby version (see the note above)
+- environment variables
+- files outside the package, such as the root `Gemfile`
+- installed gem versions, when a package's `Gemfile.lock` is gitignored
+
+If a task's result depends on one of those, a change there does not invalidate the cache. Use `--no-cache` for that run, or `rwm cache clean`.
 
 ### Declaring cacheable tasks
 
@@ -134,11 +145,13 @@ rwm cache clean auth     # clear cache for one package
 
 The `.rwm/` directory is gitignored by design — committing it would create constant merge conflicts as the cache and graph change with every task run. Instead, treat your main branch CI as the single source of truth and distribute the cache from there.
 
-Cache entries are content hashes with no absolute paths or machine-specific data. They're fully portable across machines. Restoring a stale cache is always safe — stale entries won't match and the task simply re-runs.
+Cache entries (the files in `.rwm/cache/`) are content hashes with no absolute paths or machine-specific data, so they are portable across machines. A stale entry does not match the current hash and the task re-runs.
+
+Share `.rwm/cache/` only, not the whole `.rwm/` directory. `.rwm/graph.json` is rebuilt automatically when it is missing, and its freshness check compares file modification times, which a restore from another machine can defeat ([#9](https://github.com/sidbhatt11/ruby-workspace-manager/issues/9)).
 
 **The pattern:**
 
-1. Main branch CI runs the full test suite, producing a complete `.rwm/` cache.
+1. Main branch CI runs the full test suite, producing a complete `.rwm/cache/`.
 2. Feature branch CI restores main's cache, then runs only `--affected` packages.
 3. Developer machines download the cache during `rwm bootstrap`, so new branches start pre-warmed.
 
@@ -159,10 +172,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Fetch base branch for affected detection
-        if: github.ref != 'refs/heads/main'
-        run: git fetch origin main --depth=1
+        with:
+          fetch-depth: 0  # affected detection needs the merge base with main
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1
@@ -173,7 +184,7 @@ jobs:
       - name: Restore RWM cache
         uses: actions/cache@v4
         with:
-          path: .rwm
+          path: .rwm/cache
           key: rwm-${{ runner.os }}-${{ github.sha }}
           restore-keys: rwm-${{ runner.os }}-
 
@@ -185,7 +196,7 @@ jobs:
           if [ "${{ github.ref }}" = "refs/heads/main" ]; then
             bundle exec rwm run spec
           else
-            bundle exec rwm run spec --affected
+            bundle exec rwm run spec --affected --base origin/main
           fi
 
       # Make cache available for local dev bootstrap
@@ -194,13 +205,15 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rwm-cache
-          path: .rwm/
+          path: .rwm/cache/
+          include-hidden-files: true  # .rwm is a dot-directory; skipped by default
           retention-days: 30
 ```
 
 Key points:
 
-- **Fetch base branch** — Affected detection runs `git diff main...HEAD`, which needs the base branch ref. A shallow fetch of `main` is enough — no need for `fetch-depth: 0` or a full clone.
+- **`fetch-depth: 0`** — Affected detection runs `git diff origin/main...HEAD`, which needs the merge base between the two. The default single-commit checkout has no merge base, and neither does a `--depth=1` fetch of `main`; RWM exits with an error in both cases rather than report nothing affected.
+- **`--base origin/main`** — A CI checkout is a detached HEAD with no local `main` branch, so the base cannot be auto-detected. Name the remote-tracking ref explicitly.
 - **`actions/cache`** — Caches created on the default branch are accessible to all feature branches. The `restore-keys` prefix picks up the most recent main cache automatically.
 - **Main runs everything**, populating a complete cache. Feature branches run only `--affected` and skip anything already cached from main.
 - **`upload-artifact`** on main makes the cache downloadable for local dev bootstrap (see below).
@@ -226,11 +239,11 @@ def restore_rwm_cache
     return
   end
 
-  system("gh", "run", "download", run_id, "--name", "rwm-cache", "--dir", ".rwm")
+  system("gh", "run", "download", run_id, "--name", "rwm-cache", "--dir", ".rwm/cache")
   puts File.directory?(".rwm/cache") ? "Cache restored." : "Cache download failed. Continuing without cache."
 end
 ```
 
-The example above uses the [GitHub CLI](https://cli.github.com/) (`gh`) to download artifacts — your setup may look different depending on your CI provider or storage backend (S3, GCS, etc.). The idea is the same: download the `.rwm/` directory from a known location during bootstrap.
+The example above uses the [GitHub CLI](https://cli.github.com/) (`gh`) to download artifacts — your setup may look different depending on your CI provider or storage backend (S3, GCS, etc.). The idea is the same: download the `.rwm/cache/` directory from a known location during bootstrap.
 
 After cloning and running `rwm bootstrap`, developers have a warm cache. Creating a feature branch from main and running `rwm run spec --affected` skips unchanged packages immediately.

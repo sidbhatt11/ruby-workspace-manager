@@ -56,4 +56,6 @@ rwm affected --base develop
 rwm run spec --affected --base develop
 ```
 
-If the provided `--base` ref doesn't exist, RWM errors immediately instead of silently returning no affected packages.
+If the base ref doesn't exist — whether passed with `--base` or auto-detected — RWM errors immediately instead of silently returning no affected packages. The same goes for a base it cannot diff against, such as a shallow clone with no merge base.
+
+**On CI, pass `--base` explicitly.** A CI checkout is typically a detached HEAD with no local `main` and no `origin/HEAD`, so auto-detection has nothing to find. Use `--base origin/main` and fetch full history — see the [GitHub Actions example](running-tasks.md#github-actions).
