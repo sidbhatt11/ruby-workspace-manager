@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "timeout"
 
 RSpec.describe Rwm::TaskRunner do
   def build_graph_with_packages(packages_hash)
@@ -278,6 +279,18 @@ RSpec.describe Rwm::TaskRunner do
         own_cpu = (after.utime - before.utime) + (after.stime - before.stime)
         expect(own_cpu).to be < 0.5
       end
+    end
+
+    it "raises CycleError instead of spinning when packages depend on each other" do
+      graph, packages = build_graph_with_packages(
+        a: { path: Dir.tmpdir, deps: [:b] },
+        b: { path: Dir.tmpdir, deps: [:a] }
+      )
+      runner = described_class.new(graph, packages: packages.values, concurrency: 2)
+
+      expect do
+        Timeout.timeout(5) { runner.run_command { |_pkg| ["true"] } }
+      end.to raise_error(Rwm::CycleError, /a → b → a/)
     end
 
     it "rejects a concurrency below 1" do

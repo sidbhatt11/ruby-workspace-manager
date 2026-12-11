@@ -116,6 +116,10 @@ module Rwm
 
           if running.any? && started.zero?
             condition.wait(mutex)
+          elsif running.empty? && started.zero? && !@interrupted
+            # Packages are left, none is running and none can start: they are
+            # waiting on each other.
+            raise CycleError, @graph.cycles
           end
         end
       end
