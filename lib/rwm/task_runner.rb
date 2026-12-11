@@ -23,6 +23,8 @@ module Rwm
     attr_reader :results
 
     def initialize(graph, packages: nil, buffered: false, concurrency: Etc.nprocessors)
+      raise ArgumentError, "concurrency must be 1 or greater (got #{concurrency})" if concurrency < 1
+
       @graph = graph
       @packages = packages || graph.packages.values
       @buffered = buffered
@@ -64,12 +66,14 @@ module Rwm
           end
 
           ready = pending.select { |pkg| ready?(pkg, package_names, completed) }
+          started = 0
 
           ready.each do |pkg|
             break if running.size >= @concurrency
             break if @interrupted
 
             pending.delete(pkg)
+            started += 1
             running[pkg.name] = Thread.new do
               begin
                 result = run_single(pkg, &command_proc)
@@ -110,7 +114,7 @@ module Rwm
             end
           end
 
-          if running.any? && ready.empty?
+          if running.any? && started.zero?
             condition.wait(mutex)
           end
         end

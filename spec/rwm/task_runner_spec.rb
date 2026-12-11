@@ -256,6 +256,37 @@ RSpec.describe Rwm::TaskRunner do
       end
     end
 
+    it "stays idle while every worker slot is busy" do
+      Dir.mktmpdir do |dir|
+        create_fixture_workspace(dir, packages: {
+          auth: { type: :lib },
+          billing: { type: :lib },
+          core: { type: :lib }
+        })
+
+        workspace = Rwm::Workspace.find(dir)
+        graph = Rwm::DependencyGraph.build(workspace)
+
+        runner = described_class.new(graph, packages: workspace.packages, concurrency: 1)
+        before = Process.times
+        runner.run_command { |_pkg| ["sleep", "0.5"] }
+        after = Process.times
+
+        expect(runner.success?).to be true
+        # ~1.5s of wall time waiting on children. A scheduler that spins instead
+        # of waiting burns about that much CPU in this process.
+        own_cpu = (after.utime - before.utime) + (after.stime - before.stime)
+        expect(own_cpu).to be < 0.5
+      end
+    end
+
+    it "rejects a concurrency below 1" do
+      graph = Rwm::DependencyGraph.new
+
+      expect { described_class.new(graph, concurrency: 0) }.to raise_error(ArgumentError, /concurrency/)
+      expect { described_class.new(graph, concurrency: -1) }.to raise_error(ArgumentError, /concurrency/)
+    end
+
     it "skips only transitive dependents on failure, not unrelated packages" do
       Dir.mktmpdir do |dir|
         # auth (fails) -> api (should be skipped)

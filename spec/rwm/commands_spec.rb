@@ -711,6 +711,13 @@ RSpec.describe "Commands" do
       end
     end
 
+    it "rejects --concurrency below 1 before doing any work" do
+      expect { described_class.new(["--concurrency", "0", "ping"]) }
+        .to raise_error(OptionParser::InvalidArgument, /--concurrency/)
+      expect { described_class.new(["--concurrency", "-1", "ping"]) }
+        .to raise_error(OptionParser::InvalidArgument, /--concurrency/)
+    end
+
     it "respects --concurrency option" do
       with_workspace(packages: {
         auth: { type: :lib, rakefile_content: "task :ping do\n  puts 'pong'\nend" }
