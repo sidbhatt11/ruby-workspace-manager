@@ -424,6 +424,29 @@ RSpec.describe Rwm::AffectedDetector do
       end
     end
 
+    it "suggests a fetch command that is valid whatever form the base ref takes" do
+      Dir.mktmpdir do |dir|
+        setup_git_workspace(dir,
+          packages: { auth: { type: :lib } },
+          changed_files: {}
+        )
+
+        workspace = Rwm::Workspace.find(dir)
+        graph = Rwm::DependencyGraph.build(workspace)
+
+        fail_status = instance_double(Process::Status, success?: false)
+        allow(Open3).to receive(:capture3).and_call_original
+        allow(Open3).to receive(:capture3).with("git", "-C", workspace.root, "diff", "--name-only", "refs/heads/main...HEAD")
+          .and_return(["", "fatal: no merge base", fail_status])
+
+        detector = described_class.new(workspace, graph, base_branch: "refs/heads/main")
+        expect { detector.affected_packages }.to raise_error(Rwm::InvalidBaseRefError) do |error|
+          expect(error.message).to include("`git fetch --unshallow`")
+          expect(error.message).not_to include("git fetch origin refs/heads/main")
+        end
+      end
+    end
+
     it "stays graceful when only the working-tree (staged/unstaged) diffs fail" do
       Dir.mktmpdir do |dir|
         setup_git_workspace(dir,

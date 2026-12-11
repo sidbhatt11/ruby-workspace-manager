@@ -104,7 +104,7 @@ module Rwm
           reason: "Could not compute changes against base '#{base_branch}': " \
                   "git diff #{base_branch}...HEAD failed (#{committed_err.strip}). " \
                   "If this is a shallow clone, fetch more history " \
-                  "(e.g. `git fetch origin #{base_branch} --unshallow`) or pass a valid --base."
+                  "(e.g. `git fetch --unshallow`) or pass a valid --base."
         )
       end
       committed.lines.each { |l| files << l.chomp }
