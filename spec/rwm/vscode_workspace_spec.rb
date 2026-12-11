@@ -46,6 +46,25 @@ RSpec.describe Rwm::VscodeWorkspace do
       end
     end
 
+    it "preserves top-level keys it does not know about" do
+      Dir.mktmpdir("test-workspace") do |dir|
+        ws = described_class.new(dir)
+        existing = {
+          "folders" => [{ "path" => "." }, { "path" => "libs/gone" }],
+          "remoteAuthority" => "ssh-remote+devbox",
+          "transient" => true
+        }
+        File.write(ws.file_path, JSON.pretty_generate(existing))
+
+        ws.generate([])
+
+        data = JSON.parse(File.read(ws.file_path))
+        expect(data["folders"]).to eq([{ "path" => "." }])
+        expect(data["remoteAuthority"]).to eq("ssh-remote+devbox")
+        expect(data["transient"]).to be true
+      end
+    end
+
     it "preserves existing settings, extensions, launch, and tasks on update" do
       Dir.mktmpdir("test-workspace") do |dir|
         ws = described_class.new(dir)

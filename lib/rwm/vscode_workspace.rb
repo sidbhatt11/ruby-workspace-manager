@@ -4,8 +4,6 @@ require "json"
 
 module Rwm
   class VscodeWorkspace
-    PRESERVE_KEYS = %w[settings extensions launch tasks].freeze
-
     attr_reader :root
 
     def initialize(root)
@@ -20,12 +18,8 @@ module Rwm
       existing = load_existing
       folders = build_folders(packages)
 
-      data = { "folders" => folders }
-
-      PRESERVE_KEYS.each do |key|
-        data[key] = existing[key] if existing.key?(key)
-      end
-
+      # rwm owns "folders" and nothing else; every other key is the user's.
+      data = { "folders" => folders }.merge(existing.except("folders"))
       data["settings"] ||= {}
 
       File.write(file_path, JSON.pretty_generate(data) + "\n")

@@ -819,6 +819,22 @@ RSpec.describe "Commands" do
   end
 
   describe Rwm::Commands::Init do
+    it "returns the exit code of the bootstrap it runs" do
+      Dir.mktmpdir do |dir|
+        system("git", "init", "--quiet", "--initial-branch=main", dir, out: File::NULL, err: File::NULL)
+
+        Dir.chdir(dir) do
+          $stdout = StringIO.new
+          allow(Rwm::Commands::Bootstrap).to receive_message_chain(:new, :run).and_return(7)
+
+          result = described_class.new([]).run
+
+          $stdout = STDOUT
+          expect(result).to eq(7)
+        end
+      end
+    end
+
     it "creates dirs, Gemfile, Rakefile, .gitignore" do
       Dir.mktmpdir do |dir|
         # Need a git repo for bootstrap's Workspace.find
