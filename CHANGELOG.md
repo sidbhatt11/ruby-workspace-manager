@@ -6,8 +6,27 @@ All notable changes to Ruby Workspace Manager are documented in this file.
 
 ### Fixed
 - Under Bundler 4, `bundle exec rwm <task>` (and `bootstrap`) no longer overwrites the root `Gemfile.lock` with a package's resolution. Bundler 4 exports `BUNDLE_LOCKFILE` to child processes, so each package's `bundle exec rake` paired its own Gemfile with the root lockfile. `Rwm.bundle_env` now unsets the inherited value ([#43](https://github.com/sidbhatt11/ruby-workspace-manager/issues/43))
+- `rwm affected` and `--affected` now count untracked files that git does not ignore. A brand-new file (a new failing spec, say) previously left its package unaffected ([#11](https://github.com/sidbhatt11/ruby-workspace-manager/issues/11))
+- The task scheduler no longer spins when every worker slot is busy and packages are still queued. It used a full core for the length of the run ([#12](https://github.com/sidbhatt11/ruby-workspace-manager/issues/12))
+- `--concurrency 0` and negative values are rejected with a usage error instead of hanging. `TaskRunner.new(concurrency: 0)` raises `ArgumentError` ([#13](https://github.com/sidbhatt11/ruby-workspace-manager/issues/13))
+- `rwm graph --dot` and `--mermaid` write only the graph to stdout; the "Graph saved" status line goes to stderr, so the output can be piped or redirected ([#17](https://github.com/sidbhatt11/ruby-workspace-manager/issues/17))
+- Dependency cycles are reported as the cycle (`alpha → beta → alpha`) instead of TSort's message wrapped in arrays ([#18](https://github.com/sidbhatt11/ruby-workspace-manager/issues/18))
+- Regenerating the `.code-workspace` file keeps every top-level key except `folders`. It used to keep four known keys and delete the rest ([#20](https://github.com/sidbhatt11/ruby-workspace-manager/issues/20))
+- `rwm init` returns the exit code of the bootstrap it runs instead of always returning 0 ([#20](https://github.com/sidbhatt11/ruby-workspace-manager/issues/20))
+- The shallow-clone hint in the "could not compute changes against base" error is now a command that runs for any form of base ref (`git fetch --unshallow`) ([#44](https://github.com/sidbhatt11/ruby-workspace-manager/issues/44))
+
+### Changed
+- Because untracked files now count as changes, files that `rwm bootstrap` generates and git does not ignore (an uncommitted `Gemfile.lock`, for instance) mark their package as affected. Pass `--committed` in CI, or commit or ignore those files.
+- Documentation corrected where it claimed more than the code does:
+  - The GitHub Actions recipe in `docs/running-tasks.md` could not work (a `--depth=1` fetch has no merge base, and a detached CI checkout has no local `main`). It now uses `fetch-depth: 0` and `--affected --committed --base origin/main`, and shares `.rwm/cache` only instead of all of `.rwm` ([#44](https://github.com/sidbhatt11/ruby-workspace-manager/issues/44), [#45](https://github.com/sidbhatt11/ruby-workspace-manager/issues/45))
+  - "Never false cache hits" is replaced by a list of what the cache hash does not cover: Ruby version, environment, files outside the package, unlocked gem versions ([#45](https://github.com/sidbhatt11/ruby-workspace-manager/issues/45))
+  - The default output mode is described as per-package output printed on completion, not live streaming ([#16](https://github.com/sidbhatt11/ruby-workspace-manager/issues/16))
+  - "Zero runtime dependencies" is now "no third-party dependencies", with the reason `tsort` appears in the gemspec ([#19](https://github.com/sidbhatt11/ruby-workspace-manager/issues/19))
+  - `rwm_lib` finds the workspace root from the current directory, so it works inside the repository, not "regardless of where you run the command" ([#48](https://github.com/sidbhatt11/ruby-workspace-manager/issues/48))
+  - `WORKFLOW.md`: coverage is gated, plans live in GitHub issues, and commit trailers stopped on 12 July 2026 ([#47](https://github.com/sidbhatt11/ruby-workspace-manager/issues/47))
 
 ### Added
+- `DependencyGraph#cycles` — each dependency cycle as an ordered list of package names — and `CycleError.describe` for rendering one.
 - The packaged gem now ships the `docs/` guides and `CHANGELOG.md` alongside the code. Vendored or offline copies carry the full documentation, and the README's relative links to `docs/*.md` resolve inside the installed gem instead of dangling.
 - `documentation_uri` gem metadata — RubyGems.org now links directly to the guides.
 
