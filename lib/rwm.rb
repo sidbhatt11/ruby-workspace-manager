@@ -22,8 +22,10 @@ module Rwm
   # Pass as the first argument to Open3.capture3 or system() when spawning
   # bundle commands in package directories, so the child process resolves
   # against the package's Gemfile instead of inheriting the root's.
+  # BUNDLE_LOCKFILE is unset because Bundler 4 exports it: left inherited, the
+  # child would pair the package's Gemfile with the parent's lockfile.
   def self.bundle_env(dir)
-    { "BUNDLE_GEMFILE" => File.join(dir, "Gemfile") }
+    { "BUNDLE_GEMFILE" => File.join(dir, "Gemfile"), "BUNDLE_LOCKFILE" => nil }
   end
 
   autoload :Workspace,         "rwm/workspace"

@@ -4,6 +4,9 @@ All notable changes to Ruby Workspace Manager are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- Under Bundler 4, `bundle exec rwm <task>` (and `bootstrap`) no longer overwrites the root `Gemfile.lock` with a package's resolution. Bundler 4 exports `BUNDLE_LOCKFILE` to child processes, so each package's `bundle exec rake` paired its own Gemfile with the root lockfile. `Rwm.bundle_env` now unsets the inherited value ([#43](https://github.com/sidbhatt11/ruby-workspace-manager/issues/43))
+
 ### Added
 - The packaged gem now ships the `docs/` guides and `CHANGELOG.md` alongside the code. Vendored or offline copies carry the full documentation, and the README's relative links to `docs/*.md` resolve inside the installed gem instead of dangling.
 - `documentation_uri` gem metadata — RubyGems.org now links directly to the guides.

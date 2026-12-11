@@ -44,6 +44,32 @@ RSpec.describe Rwm::TaskRunner do
       end
     end
 
+    it "does not pass the parent's BUNDLE_LOCKFILE to child processes" do
+      Dir.mktmpdir do |dir|
+        create_fixture_workspace(dir, packages: {
+          auth: { type: :lib }
+        })
+
+        workspace = Rwm::Workspace.find(dir)
+        graph = Rwm::DependencyGraph.build(workspace)
+        pkg = workspace.find_package("auth")
+        parent_lockfile = File.join(dir, "parent.lock")
+
+        original = ENV["BUNDLE_LOCKFILE"]
+        ENV["BUNDLE_LOCKFILE"] = parent_lockfile
+        begin
+          runner = described_class.new(graph, packages: [pkg])
+          runner.run_command { |p| ["ruby", "-e", "puts ENV['BUNDLE_LOCKFILE'].inspect"] }
+        ensure
+          ENV["BUNDLE_LOCKFILE"] = original
+        end
+
+        expect(runner.success?).to be true
+        expect(runner.results.first.output).not_to include(parent_lockfile)
+        expect(File.exist?(parent_lockfile)).to be false
+      end
+    end
+
     it "runs a command in each package" do
       Dir.mktmpdir do |dir|
         create_fixture_workspace(dir, packages: {
