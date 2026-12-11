@@ -119,6 +119,12 @@ module Rwm
         Rwm.debug("affected: git diff --name-only")
         unstaged, _, status = Open3.capture3("git", "-C", workspace.root, "diff", "--name-only")
         unstaged.lines.each { |l| files << l.chomp } if status.success?
+
+        # 4. Untracked files that git does not ignore. The task cache hashes these,
+        # so affected detection has to see them too.
+        Rwm.debug("affected: git ls-files --others --exclude-standard")
+        untracked, _, status = Open3.capture3("git", "-C", workspace.root, "ls-files", "--others", "--exclude-standard")
+        untracked.lines.each { |l| files << l.chomp } if status.success?
       end
 
       result = files.reject(&:empty?).to_a

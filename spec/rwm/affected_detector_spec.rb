@@ -384,6 +384,50 @@ RSpec.describe Rwm::AffectedDetector do
       end
     end
 
+    def affected_names(dir, **opts)
+      workspace = Rwm::Workspace.find(dir)
+      graph = Rwm::DependencyGraph.build(workspace)
+      described_class.new(workspace, graph, **opts).affected_packages.map(&:name)
+    end
+
+    def clean_two_package_workspace(dir)
+      setup_git_workspace(dir,
+        packages: { auth: { type: :lib }, billing: { type: :lib } },
+        changed_files: {}
+      )
+    end
+
+    it "detects an untracked file inside a package" do
+      Dir.mktmpdir do |dir|
+        clean_two_package_workspace(dir)
+        File.write(File.join(dir, "libs/billing/lib/new_file.rb"), "raise 'new'")
+
+        expect(affected_names(dir)).to eq(["billing"])
+      end
+    end
+
+    it "treats an untracked root file as a root-level change" do
+      Dir.mktmpdir do |dir|
+        clean_two_package_workspace(dir)
+        File.write(File.join(dir, "shared_config.yml"), "key: value")
+
+        expect(affected_names(dir)).to contain_exactly("auth", "billing")
+      end
+    end
+
+    it "does not count untracked files that git ignores" do
+      Dir.mktmpdir do |dir|
+        setup_git_workspace(dir,
+          packages: { auth: { type: :lib }, billing: { type: :lib } },
+          changed_files: { "libs/billing/.gitignore" => "tmp/\n" }
+        )
+        FileUtils.mkdir_p(File.join(dir, "libs/billing/tmp"))
+        File.write(File.join(dir, "libs/billing/tmp/scratch.log"), "noise")
+
+        expect(affected_names(dir, base_branch: "feature")).to be_empty
+      end
+    end
+
     it "returns empty when nothing changed" do
       Dir.mktmpdir do |dir|
         setup_git_workspace(dir,
@@ -497,6 +541,22 @@ RSpec.describe Rwm::AffectedDetector do
 
         affected = detector.affected_packages
         expect(affected).to be_empty
+      end
+    end
+
+    it "ignores untracked files" do
+      Dir.mktmpdir do |dir|
+        setup_git_workspace(dir,
+          packages: { auth: { type: :lib } },
+          changed_files: {}
+        )
+        File.write(File.join(dir, "libs/auth/lib/new_file.rb"), "raise 'new'")
+
+        workspace = Rwm::Workspace.find(dir)
+        graph = Rwm::DependencyGraph.build(workspace)
+        detector = described_class.new(workspace, graph, committed_only: true)
+
+        expect(detector.affected_packages).to be_empty
       end
     end
   end

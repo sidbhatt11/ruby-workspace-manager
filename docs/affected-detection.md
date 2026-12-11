@@ -22,13 +22,14 @@ This is the most useful command for feature branch CI. It combines affected dete
 
 ## How change detection works
 
-By default, RWM considers all uncommitted work plus committed branch changes. It detects changes from three sources, combined:
+By default, RWM considers all uncommitted work plus committed branch changes. It detects changes from four sources, combined:
 
 1. **Committed changes** — `git diff --name-only <base>...HEAD`
 2. **Staged changes** — `git diff --name-only --cached`
 3. **Unstaged changes** — `git diff --name-only`
+4. **Untracked files** — `git ls-files --others --exclude-standard` (new files that git does not ignore)
 
-Changed files are mapped to packages by path prefix. This means `rwm affected` run locally will include your in-progress edits. Use `--committed` to only consider committed changes (ignoring staged and unstaged) — useful in CI:
+Changed files are mapped to packages by path prefix. This means `rwm affected` run locally will include your in-progress edits. Use `--committed` to only consider committed changes (ignoring staged, unstaged and untracked) — useful in CI:
 
 ```sh
 rwm run spec --affected --committed

@@ -196,7 +196,7 @@ jobs:
           if [ "${{ github.ref }}" = "refs/heads/main" ]; then
             bundle exec rwm run spec
           else
-            bundle exec rwm run spec --affected --base origin/main
+            bundle exec rwm run spec --affected --committed --base origin/main
           fi
 
       # Make cache available for local dev bootstrap
@@ -214,6 +214,7 @@ Key points:
 
 - **`fetch-depth: 0`** — Affected detection runs `git diff origin/main...HEAD`, which needs the merge base between the two. The default single-commit checkout has no merge base, and neither does a `--depth=1` fetch of `main`; RWM exits with an error in both cases rather than report nothing affected.
 - **`--base origin/main`** — A CI checkout is a detached HEAD with no local `main` branch, so the base cannot be auto-detected. Name the remote-tracking ref explicitly.
+- **`--committed`** — Compare commits only. Without it, files that bootstrap generates and git does not ignore (an uncommitted `Gemfile.lock`, for instance) count as changes.
 - **`actions/cache`** — Caches created on the default branch are accessible to all feature branches. The `restore-keys` prefix picks up the most recent main cache automatically.
 - **Main runs everything**, populating a complete cache. Feature branches run only `--affected` and skip anything already cached from main.
 - **`upload-artifact`** on main makes the cache downloadable for local dev bootstrap (see below).
