@@ -11,6 +11,7 @@ module Rwm
       ".github/**",
       ".vscode/**",
       ".idea/**",
+      "*.code-workspace",
       "docs/**",
       ".rwm/**",
     ].freeze
@@ -96,8 +97,10 @@ module Rwm
       # 1. Committed changes: base branch vs HEAD. A failure here means we cannot
       # compare against the base (e.g. a shallow clone whose merge-base is below the
       # fetched boundary). That must be loud — a silent empty result false-greens CI.
+      # Every listing uses -z: without it git quotes and escapes names that contain
+      # non-ASCII or special characters, and a quoted path matches no package.
       Rwm.debug("affected: git diff --name-only #{base_branch}...HEAD")
-      committed, committed_err, status = Open3.capture3("git", "-C", workspace.root, "diff", "--name-only", "#{base_branch}...HEAD")
+      committed, committed_err, status = Open3.capture3("git", "-C", workspace.root, "diff", "--name-only", "-z", "#{base_branch}...HEAD")
       unless status.success?
         raise Rwm::InvalidBaseRefError.new(
           base_branch,
@@ -107,24 +110,24 @@ module Rwm
                   "(e.g. `git fetch --unshallow`) or pass a valid --base."
         )
       end
-      committed.lines.each { |l| files << l.chomp }
+      files.merge(committed.split("\0"))
 
       unless @committed_only
         # 2. Staged changes (not yet committed)
         Rwm.debug("affected: git diff --name-only --cached")
-        staged, _, status = Open3.capture3("git", "-C", workspace.root, "diff", "--name-only", "--cached")
-        staged.lines.each { |l| files << l.chomp } if status.success?
+        staged, _, status = Open3.capture3("git", "-C", workspace.root, "diff", "--name-only", "-z", "--cached")
+        files.merge(staged.split("\0")) if status.success?
 
         # 3. Unstaged working directory changes
         Rwm.debug("affected: git diff --name-only")
-        unstaged, _, status = Open3.capture3("git", "-C", workspace.root, "diff", "--name-only")
-        unstaged.lines.each { |l| files << l.chomp } if status.success?
+        unstaged, _, status = Open3.capture3("git", "-C", workspace.root, "diff", "--name-only", "-z")
+        files.merge(unstaged.split("\0")) if status.success?
 
         # 4. Untracked files that git does not ignore. The task cache hashes these,
         # so affected detection has to see them too.
         Rwm.debug("affected: git ls-files --others --exclude-standard")
-        untracked, _, status = Open3.capture3("git", "-C", workspace.root, "ls-files", "--others", "--exclude-standard")
-        untracked.lines.each { |l| files << l.chomp } if status.success?
+        untracked, _, status = Open3.capture3("git", "-C", workspace.root, "ls-files", "-z", "--others", "--exclude-standard")
+        files.merge(untracked.split("\0")) if status.success?
       end
 
       result = files.reject(&:empty?).to_a

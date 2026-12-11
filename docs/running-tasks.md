@@ -74,7 +74,7 @@ For each (package, task) pair, RWM:
 
 Source files are discovered via `git ls-files` (tracked + untracked-but-not-ignored), so anything in `.gitignore` is excluded from the hash.
 
-> **The Ruby version is not part of the hash.** The cache key is built from your git-tracked files plus the workspace dependency graph — not the Ruby interpreter. If you upgrade Ruby (for example, bumping a root `.ruby-version` from `3.3` to `3.4`), existing cache entries still match and tasks are skipped even though they have never run under the new Ruby. **After a Ruby upgrade, clear the cache once so everything re-runs:** `rwm cache clean` (or pass `--no-cache` for that run). A *package-local* `.ruby-version` is the exception — it lives inside the package directory, so it is hashed like any other source file and changing it invalidates that package automatically.
+> **The Ruby version is not part of the hash.** The cache key is built from the files git sees in the package (tracked, plus untracked files that are not ignored) plus the workspace dependency graph — not the Ruby interpreter. If you upgrade Ruby (for example, bumping a root `.ruby-version` from `3.3` to `3.4`), existing cache entries still match and tasks are skipped even though they have never run under the new Ruby. **After a Ruby upgrade, clear the cache once so everything re-runs:** `rwm cache clean` (or pass `--no-cache` for that run). A *package-local* `.ruby-version` is the exception — it lives inside the package directory, so it is hashed like any other source file and changing it invalidates that package automatically.
 
 ### Transitive invalidation
 
@@ -90,7 +90,7 @@ Change a single file in `auth` and the hashes of `billing` and `api` change auto
 
 ### Where the cache is coarser than redo
 
-True redo tracks exactly which files a build step read during execution. RWM hashes every git-tracked file in the package directory. This means editing a README invalidates the spec cache even though RSpec never reads it.
+True redo tracks exactly which files a build step read during execution. RWM hashes every file git sees in the package directory (tracked or untracked, minus anything ignored). This means editing a README invalidates the spec cache even though RSpec never reads it.
 
 This is a deliberate tradeoff. File-level read tracking would require filesystem interception (`strace`, `dtrace`, FUSE), which contradicts the no-third-party-dependencies philosophy. Package-level hashing gives false invalidations (unnecessary re-runs). In exchange it does not miss a change to any git-visible file in the package or in its workspace dependencies, as long as the dependency graph is current (see [caching and staleness](getting-started.md#caching-and-staleness)).
 

@@ -428,6 +428,35 @@ RSpec.describe Rwm::AffectedDetector do
       end
     end
 
+    it "maps an untracked file with a non-ASCII name to its own package" do
+      Dir.mktmpdir do |dir|
+        clean_two_package_workspace(dir)
+        File.write(File.join(dir, "libs/billing/lib/café.rb"), "raise 'new'")
+
+        expect(affected_names(dir)).to eq(["billing"])
+      end
+    end
+
+    it "maps a committed file with a non-ASCII name to its own package" do
+      Dir.mktmpdir do |dir|
+        setup_git_workspace(dir,
+          packages: { auth: { type: :lib }, billing: { type: :lib } },
+          changed_files: { "libs/billing/lib/café.rb" => "module Cafe; end" }
+        )
+
+        expect(affected_names(dir)).to eq(["billing"])
+      end
+    end
+
+    it "ignores a .code-workspace file at the root" do
+      Dir.mktmpdir do |dir|
+        clean_two_package_workspace(dir)
+        File.write(File.join(dir, "project.code-workspace"), "{}")
+
+        expect(affected_names(dir)).to be_empty
+      end
+    end
+
     it "returns empty when nothing changed" do
       Dir.mktmpdir do |dir|
         setup_git_workspace(dir,
@@ -460,7 +489,7 @@ RSpec.describe Rwm::AffectedDetector do
         # itself fails, as in a shallow clone whose merge-base is below the boundary.
         fail_status = instance_double(Process::Status, success?: false)
         allow(Open3).to receive(:capture3).and_call_original
-        allow(Open3).to receive(:capture3).with("git", "-C", workspace.root, "diff", "--name-only", "main...HEAD")
+        allow(Open3).to receive(:capture3).with("git", "-C", workspace.root, "diff", "--name-only", "-z", "main...HEAD")
           .and_return(["", "fatal: no merge base", fail_status])
 
         detector = described_class.new(workspace, graph)
@@ -480,7 +509,7 @@ RSpec.describe Rwm::AffectedDetector do
 
         fail_status = instance_double(Process::Status, success?: false)
         allow(Open3).to receive(:capture3).and_call_original
-        allow(Open3).to receive(:capture3).with("git", "-C", workspace.root, "diff", "--name-only", "refs/heads/main...HEAD")
+        allow(Open3).to receive(:capture3).with("git", "-C", workspace.root, "diff", "--name-only", "-z", "refs/heads/main...HEAD")
           .and_return(["", "fatal: no merge base", fail_status])
 
         detector = described_class.new(workspace, graph, base_branch: "refs/heads/main")
@@ -506,11 +535,11 @@ RSpec.describe Rwm::AffectedDetector do
         allow(Open3).to receive(:capture3).and_call_original
         # Base diff succeeds (no committed changes); the working-tree diffs fail —
         # that stays graceful (empty), unlike a base-diff failure.
-        allow(Open3).to receive(:capture3).with("git", "-C", workspace.root, "diff", "--name-only", "main...HEAD")
+        allow(Open3).to receive(:capture3).with("git", "-C", workspace.root, "diff", "--name-only", "-z", "main...HEAD")
           .and_return(["", "", ok_status])
-        allow(Open3).to receive(:capture3).with("git", "-C", workspace.root, "diff", "--name-only", "--cached")
+        allow(Open3).to receive(:capture3).with("git", "-C", workspace.root, "diff", "--name-only", "-z", "--cached")
           .and_return(["", "error", fail_status])
-        allow(Open3).to receive(:capture3).with("git", "-C", workspace.root, "diff", "--name-only")
+        allow(Open3).to receive(:capture3).with("git", "-C", workspace.root, "diff", "--name-only", "-z")
           .and_return(["", "error", fail_status])
 
         detector = described_class.new(workspace, graph)

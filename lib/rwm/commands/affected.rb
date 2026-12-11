@@ -44,7 +44,7 @@ module Rwm
           opts.on("--base REF", "Compare against REF instead of auto-detected base branch") do |ref|
             @base_branch = ref
           end
-          opts.on("--committed", "Only consider committed changes (ignore staged/unstaged)") do
+          opts.on("--committed", "Only consider committed changes (ignore staged, unstaged and untracked)") do
             @committed_only = true
           end
         end

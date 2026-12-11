@@ -41,10 +41,12 @@ Changes to files outside any package directory are treated conservatively. Most 
 
 
 - `*.md`, `LICENSE*`, `CHANGELOG*`
-- `.github/**`, `.vscode/**`, `.idea/**`
+- `.github/**`, `.vscode/**`, `.idea/**`, `*.code-workspace`
 - `docs/**`, `.rwm/**`
 
 Any other root-level change (like the root `Gemfile` or `Rakefile`) marks all packages as affected, since these files can influence the entire workspace.
+
+This includes new untracked files. A scratch file at the root that git does not ignore marks every package as affected until it is committed, ignored, or matched by a pattern.
 
 You can add custom patterns in `.rwm/affected_ignore` (one glob per line, `#` for comments).
 
