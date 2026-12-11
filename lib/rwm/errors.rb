@@ -12,9 +12,14 @@ module Rwm
   class CycleError < Error
     attr_reader :cycles
 
+    # "a → b → a": the members in order, closed back to the first.
+    def self.describe(cycle)
+      (cycle + [cycle.first]).join(" → ")
+    end
+
     def initialize(cycles)
       @cycles = cycles
-      super("Dependency cycle detected: #{cycles.map { |c| c.join(" → ") }.join(", ")}")
+      super("Dependency cycle detected: #{cycles.map { |c| self.class.describe(c) }.join(", ")}")
     end
   end
 

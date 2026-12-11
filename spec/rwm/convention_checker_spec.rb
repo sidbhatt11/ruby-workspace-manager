@@ -69,6 +69,12 @@ RSpec.describe Rwm::ConventionChecker do
     expect(violations.first).to include("Dependency cycle")
   end
 
+  it "renders a cycle as a readable loop" do
+    graph = make_graph([auth, billing], [["auth", "billing"], ["billing", "auth"]])
+
+    expect(described_class.new(graph).check).to eq(["Dependency cycle: auth → billing → auth"])
+  end
+
   it "ignores app edges referencing unknown packages" do
     graph = make_graph([api], [["api", "unknown_dep"]])
     checker = described_class.new(graph)

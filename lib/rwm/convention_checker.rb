@@ -61,10 +61,7 @@ module Rwm
     end
 
     def check_no_cycles
-      @graph.topological_order
-      []
-    rescue CycleError => e
-      e.cycles.map { |c| "Dependency cycle: #{c}" }
+      @graph.cycles.map { |c| "Dependency cycle: #{CycleError.describe(c)}" }
     end
   end
 end

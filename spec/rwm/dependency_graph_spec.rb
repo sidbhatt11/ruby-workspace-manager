@@ -101,6 +101,46 @@ RSpec.describe Rwm::DependencyGraph do
     end
   end
 
+  describe "#cycles" do
+    def graph_with(names, edges)
+      graph = described_class.new
+      names.each { |n| graph.add_package(Rwm::Package.new(name: n, path: "/tmp/libs/#{n}", type: :lib)) }
+      edges.each { |from, to| graph.add_edge(from, to) }
+      graph
+    end
+
+    it "is empty for an acyclic graph" do
+      expect(graph_with(%w[a b c], [%w[a b], %w[b c]]).cycles).to be_empty
+    end
+
+    it "lists the members of a cycle in dependency order" do
+      graph = graph_with(%w[alpha beta gamma], [%w[alpha beta], %w[beta gamma], %w[gamma alpha]])
+      expect(graph.cycles).to eq([%w[alpha beta gamma]])
+    end
+
+    it "lists independent cycles separately" do
+      graph = graph_with(%w[a b c d e], [%w[a b], %w[b a], %w[c d], %w[d c], %w[e a]])
+      expect(graph.cycles).to eq([%w[a b], %w[c d]])
+    end
+
+    it "treats a self-dependency as a cycle" do
+      expect(graph_with(%w[a], [%w[a a]]).cycles).to eq([%w[a]])
+    end
+
+    it "names the cycle in the error raised by topological_order" do
+      graph = graph_with(%w[alpha beta], [%w[alpha beta], %w[beta alpha]])
+      expect { graph.topological_order }.to raise_error(Rwm::CycleError) do |error|
+        expect(error.cycles).to eq([%w[alpha beta]])
+        expect(error.message).to eq("Dependency cycle detected: alpha → beta → alpha")
+      end
+    end
+
+    it "names the cycle in the error raised by execution_levels" do
+      graph = graph_with(%w[alpha beta], [%w[alpha beta], %w[beta alpha]])
+      expect { graph.execution_levels }.to raise_error(Rwm::CycleError, /alpha → beta → alpha/)
+    end
+  end
+
   describe "#execution_levels" do
     it "groups packages by execution level" do
       graph = build_graph

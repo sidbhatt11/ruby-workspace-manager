@@ -78,8 +78,18 @@ module Rwm
     # Topological sort (dependencies before dependents)
     def topological_order
       tsort
-    rescue TSort::Cyclic => e
-      raise CycleError, [[e.message]]
+    rescue TSort::Cyclic
+      raise CycleError, cycles
+    end
+
+    # Each dependency cycle as an ordered list of package names: every entry
+    # depends on the next, and the last depends on the first.
+    def cycles
+      each_strongly_connected_component.filter_map do |component|
+        next if component.size == 1 && !dependencies(component.first).include?(component.first)
+
+        cycle_through(component.min, component.to_set)
+      end.sort
     end
 
     # Group packages into execution levels — packages at the same level
@@ -96,7 +106,7 @@ module Rwm
           dependencies(name).all? { |dep| placed.include?(dep) }
         end
 
-        raise CycleError, [["Unable to resolve execution levels — possible cycle"]] if level.empty?
+        raise CycleError, cycles if level.empty?
 
         level.each { |name| placed.add(name) }
         levels << level.sort
@@ -250,6 +260,27 @@ module Rwm
       end
     rescue Errno::ENOTSUP
       File.write(path, content)
+    end
+
+    # Shortest path from `start` back to itself, staying inside `members`.
+    def cycle_through(start, members)
+      parent = {}
+      queue = [start]
+
+      until queue.empty?
+        node = queue.shift
+        dependencies(node).sort.each do |dep|
+          if dep == start
+            path = [node]
+            path.unshift(parent[path.first]) while parent.key?(path.first)
+            return path
+          end
+          next if !members.include?(dep) || parent.key?(dep)
+
+          parent[dep] = node
+          queue << dep
+        end
+      end
     end
 
     # TSort interface
