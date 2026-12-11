@@ -207,7 +207,9 @@ All notable changes to Ruby Workspace Manager are documented in this file.
 - CLI with `init`, `bootstrap`, `new`, `info`, `graph`, `check`, `list`, and `run` commands
 - Task shortcuts: `rwm test`, `rwm spec`, `rwm build`
 
-[Unreleased]: https://github.com/sidbhatt11/ruby-workspace-manager/compare/v0.6.4...HEAD
+[Unreleased]: https://github.com/sidbhatt11/ruby-workspace-manager/compare/v0.6.6...HEAD
+[0.6.6]: https://github.com/sidbhatt11/ruby-workspace-manager/compare/v0.6.5...v0.6.6
+[0.6.5]: https://github.com/sidbhatt11/ruby-workspace-manager/compare/v0.6.4...v0.6.5
 [0.6.4]: https://github.com/sidbhatt11/ruby-workspace-manager/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/sidbhatt11/ruby-workspace-manager/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/sidbhatt11/ruby-workspace-manager/compare/v0.6.1...v0.6.2
