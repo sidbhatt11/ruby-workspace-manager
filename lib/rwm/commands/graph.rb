@@ -16,7 +16,9 @@ module Rwm
         graph = DependencyGraph.build(workspace)
         graph.save(workspace.graph_path, workspace.root)
 
-        puts "  Graph saved to .rwm/graph.json (#{graph.packages.size} packages, #{graph.edges.values.flatten.size} edges)"
+        # With a format flag stdout carries the graph only, so it can be piped.
+        status = @format ? $stderr : $stdout
+        status.puts "  Graph saved to .rwm/graph.json (#{graph.packages.size} packages, #{graph.edges.values.flatten.size} edges)"
 
         case @format
         when :dot

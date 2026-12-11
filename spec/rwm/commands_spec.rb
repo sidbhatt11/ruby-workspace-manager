@@ -213,6 +213,25 @@ RSpec.describe "Commands" do
       end
     end
 
+    it "keeps stdout free of status text when a format is requested" do
+      { "--dot" => "digraph rwm {", "--mermaid" => "graph LR" }.each do |flag, first_line|
+        with_workspace(packages: { auth: { type: :lib } }) do
+          stdout = StringIO.new
+          stderr = StringIO.new
+          $stdout = stdout
+          $stderr = stderr
+
+          described_class.new([flag]).run
+
+          $stdout = STDOUT
+          $stderr = STDERR
+          expect(stdout.string.lines.first.chomp).to eq(first_line)
+          expect(stdout.string).not_to include("Graph saved")
+          expect(stderr.string).to include("Graph saved to .rwm/graph.json")
+        end
+      end
+    end
+
     it "shows lib/ prefix for libs and app/ prefix for apps in default output" do
       with_workspace(packages: { auth: { type: :lib }, api: { type: :app, deps: [:auth] } }) do
         output = StringIO.new
