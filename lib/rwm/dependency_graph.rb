@@ -5,6 +5,7 @@ require "tsort"
 require "json"
 require "fileutils"
 require "tempfile"
+require "time" # Time#iso8601 is core only from Ruby 3.4
 
 module Rwm
   class DependencyGraph
