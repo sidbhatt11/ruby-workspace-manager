@@ -101,6 +101,21 @@ RSpec.describe Rwm::DependencyGraph do
     end
   end
 
+  describe "#subgraph" do
+    it "keeps only the named packages and the edges among them" do
+      graph = described_class.new
+      %w[a b c].each { |n| graph.add_package(Rwm::Package.new(name: n, path: "/tmp/libs/#{n}", type: :lib)) }
+      graph.add_edge("a", "b")
+      graph.add_edge("b", "c")
+
+      sub = graph.subgraph(%w[a b])
+
+      expect(sub.packages.keys).to contain_exactly("a", "b")
+      expect(sub.dependencies("a")).to eq(["b"])
+      expect(sub.dependencies("b")).to be_empty
+    end
+  end
+
   describe "#cycles" do
     def graph_with(names, edges)
       graph = described_class.new

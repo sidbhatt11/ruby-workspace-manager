@@ -93,7 +93,7 @@ module Rwm
       needed = @graph.transitive_dependencies(package.name).to_set
       needed << package.name
 
-      @graph.topological_order.each do |name|
+      @graph.subgraph(needed).topological_order.each do |name|
         next unless needed.include?(name)
         next if read_memoised_hash(name)
 

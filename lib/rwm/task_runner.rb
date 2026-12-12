@@ -33,6 +33,12 @@ module Rwm
     def run_command(&command_proc)
       package_names = @packages.map(&:name).to_set
 
+      # A cycle among the packages to run can never be scheduled. Refuse before
+      # anything starts, naming only those cycles; one elsewhere in the
+      # workspace does not matter here.
+      cycles = @graph.subgraph(package_names).cycles
+      raise CycleError, cycles unless cycles.empty?
+
       pending = @packages.dup
       completed = Set.new
       skipped = Set.new
@@ -113,7 +119,7 @@ module Rwm
           elsif running.empty? && started.zero? && !@interrupted
             # Packages are left, none is running and none can start: they are
             # waiting on each other.
-            raise CycleError, @graph.cycles
+            raise CycleError, @graph.subgraph(package_names).cycles
           end
         end
       end

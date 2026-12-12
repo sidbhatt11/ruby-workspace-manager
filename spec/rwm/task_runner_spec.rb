@@ -312,6 +312,42 @@ RSpec.describe Rwm::TaskRunner do
       end.to raise_error(Rwm::CycleError, /a → b → a/)
     end
 
+    it "runs nothing and names only the cycle among the packages to run" do
+      Dir.mktmpdir do |dir|
+        ran = File.join(dir, "ran.txt")
+        graph, packages = build_graph_with_packages(
+          a: { path: dir, deps: [:b] },
+          b: { path: dir, deps: [:a] },
+          c: { path: dir },
+          x: { path: dir, deps: [:y] },
+          y: { path: dir, deps: [:x] }
+        )
+        runner = described_class.new(graph, packages: packages.values_at(:a, :b, :c), concurrency: 2)
+
+        expect do
+          runner.run_command { |pkg| ["ruby", "-e", "File.write(#{ran.inspect}, #{pkg.name.inspect}, mode: 'a')"] }
+        end.to raise_error(Rwm::CycleError) { |e| expect(e.cycles).to eq([%w[a b]]) }
+        expect(File.exist?(ran)).to be false
+      end
+    end
+
+    it "runs packages whose dependencies form a cycle outside the run set" do
+      Dir.mktmpdir do |dir|
+        graph, packages = build_graph_with_packages(
+          a: { path: dir, deps: [:b] },
+          b: { path: dir, deps: [:a] },
+          c: { path: dir }
+        )
+        runner = described_class.new(graph, packages: [packages[:c]])
+
+        $stdout = StringIO.new
+        runner.run_command { |_pkg| ["true"] }
+        $stdout = STDOUT
+
+        expect(runner.results.map { |r| [r.package_name, r.status] }).to eq([["c", :passed]])
+      end
+    end
+
     it "rejects a concurrency below 1" do
       graph = Rwm::DependencyGraph.new
 

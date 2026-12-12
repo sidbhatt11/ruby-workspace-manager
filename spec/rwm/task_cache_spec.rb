@@ -52,6 +52,20 @@ RSpec.describe Rwm::TaskCache do
       end
     end
 
+    it "hashes a package while another part of the graph has a cycle" do
+      Dir.mktmpdir do |dir|
+        create_fixture_workspace(dir, packages: {
+          auth: { type: :lib, deps: [:billing] },
+          billing: { type: :lib, deps: [:auth] },
+          core: { type: :lib }
+        })
+        workspace = Rwm::Workspace.find(dir)
+        graph = Rwm::DependencyGraph.build(workspace)
+
+        expect(described_class.new(workspace, graph).content_hash(workspace.find_package("core"))).to match(/\A\h{64}\z/)
+      end
+    end
+
     it "changes when a dependency's source changes" do
       Dir.mktmpdir do |dir|
         create_fixture_workspace(dir, packages: {
@@ -141,7 +155,9 @@ RSpec.describe Rwm::TaskCache do
 
         # Simulate a stale graph: topological_order silently omits the dep
         # so its hash is never memoised before we try to consume it.
-        allow(graph).to receive(:topological_order).and_return(["billing"])
+        allow(graph).to receive(:subgraph).and_wrap_original do |original, *args|
+          original.call(*args).tap { |sub| allow(sub).to receive(:topological_order).and_return(["billing"]) }
+        end
 
         cache = described_class.new(workspace, graph)
         expect { cache.content_hash(billing) }

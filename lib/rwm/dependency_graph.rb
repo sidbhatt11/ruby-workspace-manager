@@ -62,6 +62,17 @@ module Rwm
       visited.to_a
     end
 
+    # The graph restricted to the named packages and the edges among them.
+    def subgraph(names)
+      names = names.to_set
+      sub = self.class.new
+      names.each { |name| sub.add_package(@packages[name]) if @packages.key?(name) }
+      sub.packages.each_key do |name|
+        dependencies(name).each { |dep| sub.add_edge(name, dep) if names.include?(dep) }
+      end
+      sub
+    end
+
     # Walk the graph to find all transitive dependencies (what a package transitively depends on)
     def transitive_dependencies(name)
       visited = Set.new
