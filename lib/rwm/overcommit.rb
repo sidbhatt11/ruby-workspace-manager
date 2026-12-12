@@ -55,11 +55,19 @@ module Rwm
 
     private
 
+    # overcommit --install copies its overcommit-hook script to each git hook;
+    # a hook rwm needs that another tool replaced means installing again.
     def overcommit_installed?
-      path, _, status = Open3.capture3("git", "-C", @root, "rev-parse", "--git-path", "hooks/overcommit-hook")
+      path, _, status = Open3.capture3("git", "-C", @root, "rev-parse", "--git-path", "hooks")
       return false unless status.success?
 
-      File.exist?(File.expand_path(Rwm.utf8(path).chomp, @root))
+      hooks = File.expand_path(Rwm.utf8(path).chomp, @root)
+      script = File.join(hooks, "overcommit-hook")
+      return false unless File.file?(script)
+
+      %w[pre-push post-commit].all? do |hook|
+        File.file?(File.join(hooks, hook)) && File.read(File.join(hooks, hook)) == File.read(script)
+      end
     end
 
     def install_hooks

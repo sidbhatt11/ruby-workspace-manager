@@ -212,15 +212,38 @@ RSpec.describe Rwm::Overcommit do
       end
     end
 
+    # What overcommit --install leaves: its hook script, and the hooks git runs
+    # pointing at it.
+    def fake_overcommit_install(dir)
+      system("git", "init", "--quiet", dir)
+      hooks = File.join(dir, ".git", "hooks")
+      File.write(File.join(hooks, "overcommit-hook"), "#!/usr/bin/env ruby\n# overcommit\n")
+      %w[pre-push post-commit].each { |hook| File.symlink("overcommit-hook", File.join(hooks, hook)) }
+      hooks
+    end
+
     it "does not install again once Overcommit's hooks are installed" do
       Dir.mktmpdir do |dir|
-        system("git", "init", "--quiet", dir)
-        FileUtils.touch(File.join(dir, ".git", "hooks", "overcommit-hook"))
+        fake_overcommit_install(dir)
         overcommit = described_class.new(dir)
         allow(overcommit).to receive(:system).and_return(true)
 
         expect(overcommit.setup).to be true
         expect(overcommit).not_to have_received(:system)
+      end
+    end
+
+    it "installs again when another tool replaced one of the hooks rwm needs" do
+      Dir.mktmpdir do |dir|
+        hooks = fake_overcommit_install(dir)
+        File.delete(File.join(hooks, "pre-push"))
+        File.write(File.join(hooks, "pre-push"), "#!/bin/sh\nnpx husky\n")
+        overcommit = described_class.new(dir)
+        allow(overcommit).to receive(:system).and_return(true)
+
+        overcommit.setup
+
+        expect(overcommit).to have_received(:system).with("bundle", "exec", "overcommit", "--install", hash_including(chdir: dir))
       end
     end
 
