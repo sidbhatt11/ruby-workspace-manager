@@ -13,6 +13,7 @@
 
 require "bundler"
 require "open3"
+require "pathname"
 require "set"
 
 module Rwm
@@ -70,7 +71,7 @@ module Rwm
       @rwm_resolved.add(name)
       Rwm.resolved_libs.add(name) unless @rwm_scanning
 
-      gem(name, **opts, path: path)
+      gem(name, **opts, path: relative_to_gemfile(path))
 
       # Resolve transitive workspace deps from the target lib's Gemfile
       target_gemfile = File.join(path, "Gemfile")
@@ -80,6 +81,17 @@ module Rwm
     end
 
     private
+
+    # Bundler resolves a relative path: against the directory of the Gemfile
+    # being evaluated (gemfile_root) and writes it into the lockfile as given,
+    # so a relative path reads the same in every checkout; an absolute one
+    # breaks a committed lockfile everywhere else. git reports the root with
+    # symlinks resolved, so the Gemfile's directory is resolved too.
+    def relative_to_gemfile(path)
+      base = gemfile_root.to_s
+      base = File.realpath(base) if File.directory?(base)
+      Pathname.new(path).relative_path_from(Pathname.new(base)).to_s
+    end
 
     def scan_transitive_deps(gemfile_path)
       sandbox = Bundler::Dsl.new

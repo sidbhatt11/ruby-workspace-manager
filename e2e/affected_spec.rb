@@ -131,16 +131,14 @@ RSpec.describe "affected detection, locally and in the documented CI setup" do
     end
 
     it "bootstrapping the checkout leaves committed lockfiles unchanged" do
-      pending "#57: rwm_lib writes absolute paths into Gemfile.lock"
-      ci = ci_checkout("feature")
+        ci = ci_checkout("feature")
       expect_ok(rwm("bootstrap", dir: ci))
 
       expect(E2E.run("git", "status", "--porcelain", dir: ci).out).to eq("")
     end
 
     it "a frozen bundle install works in the checkout" do
-      pending "#57: rwm_lib writes absolute paths into Gemfile.lock"
-      ci = ci_checkout("feature")
+        ci = ci_checkout("feature")
 
       expect_ok(E2E.run("env", "BUNDLE_FROZEN=true", "bundle", "install", dir: File.join(ci, "apps", "web")))
     end

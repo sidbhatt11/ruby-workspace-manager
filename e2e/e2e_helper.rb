@@ -62,6 +62,10 @@ module E2E
         "PATH" => "#{File.join(@gem_home, "bin")}:#{ENV.fetch("PATH")}",
         "BUNDLE_MIRROR__HTTPS://RUBYGEMS__ORG/" => "file://#{@mirror}",
         "BUNDLE_USER_HOME" => File.join(@home, "bundle-home"),
+        # A file:// source gives Bundler no checksums for gems that were already
+        # installed (rubygems.org's compact index does), so Bundler 4 would write
+        # empty CHECKSUMS entries that a frozen install then refuses.
+        "BUNDLE_LOCKFILE_CHECKSUMS" => "false",
         "BUNDLE_GEMFILE" => nil,
         "BUNDLE_LOCKFILE" => nil,
         "RUBYOPT" => nil,

@@ -99,8 +99,10 @@ rwm_lib "auth"
 This expands to:
 
 ```ruby
-gem "auth", path: "/absolute/path/to/libs/auth"
+gem "auth", path: "../auth"
 ```
+
+The path is relative to the Gemfile, so the `Gemfile.lock` records the same path on every machine and a committed lockfile works in every checkout, frozen installs included.
 
 The workspace root is the git repository that contains the Gemfile calling `rwm_lib`, so it does not matter where Bundler is run from: inside the repository, or outside it with `BUNDLE_GEMFILE` pointing in (cron jobs, Docker, editor tooling). You can pass any extra options that `gem` accepts:
 

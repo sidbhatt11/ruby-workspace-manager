@@ -15,7 +15,7 @@ RSpec.describe "the installed rwm" do
     seen = E2E.run!("env", dir: E2E.home).out.lines.map { |line| line.split("=", 2).first }
 
     expect(seen.select { |key| key.start_with?("BUNDLE_", "BUNDLER_") })
-      .to contain_exactly("BUNDLE_MIRROR__HTTPS://RUBYGEMS__ORG/", "BUNDLE_USER_HOME")
+      .to contain_exactly("BUNDLE_MIRROR__HTTPS://RUBYGEMS__ORG/", "BUNDLE_USER_HOME", "BUNDLE_LOCKFILE_CHECKSUMS")
   end
 
   it "initialises a workspace offline" do

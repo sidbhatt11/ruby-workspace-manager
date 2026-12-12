@@ -6,6 +6,16 @@ require "rwm/gemfile"
 RSpec.describe Rwm::GemfileDsl do
   let(:dsl) { Bundler::Dsl.new }
 
+  # rwm_lib passes a path relative to the Gemfile being evaluated, so the
+  # lockfile records the same path in every checkout (#57). A Dsl that has
+  # evaluated no Gemfile resolves against Bundler's root, as Bundler does.
+  def resolving_to(dir)
+    satisfy("a relative path resolving to #{dir}") do |path|
+      Pathname.new(path).relative? &&
+        File.realpath(File.expand_path(path, File.realpath(Bundler.root))) == File.realpath(dir)
+    end
+  end
+
   describe "#rwm_workspace_root" do
     it "returns the git root directory" do
       root = dsl.rwm_workspace_root
@@ -60,10 +70,27 @@ RSpec.describe Rwm::GemfileDsl do
       Rwm.workspace_root = saved_root
     end
 
+    # Where core resolves to, from the evaluated Gemfile's directory; the path
+    # itself must be relative.
     def core_path_from(dir)
       gemfile_dsl = Bundler::Dsl.new
       Dir.chdir(dir) { gemfile_dsl.eval_gemfile(@gemfile) }
-      gemfile_dsl.dependencies.find { |dep| dep.name == "core" }.source.path.to_s
+      source = gemfile_dsl.dependencies.find { |dep| dep.name == "core" }.source
+      expect(source.path).to be_relative
+      File.realpath(File.expand_path(source.path.to_s, source.root_path.to_s))
+    end
+
+    it "records a path relative to the Gemfile, the same in every checkout (#57)" do
+      lib_gemfile = File.join(@workspace, "libs", "auth", "Gemfile")
+      FileUtils.mkdir_p(File.dirname(lib_gemfile))
+      File.write(lib_gemfile, "rwm_lib \"core\"\n")
+      paths = [@gemfile, lib_gemfile].map do |gemfile|
+        gemfile_dsl = Bundler::Dsl.new
+        Dir.chdir(@elsewhere) { gemfile_dsl.eval_gemfile(gemfile) }
+        gemfile_dsl.dependencies.find { |dep| dep.name == "core" }.source.path.to_s
+      end
+
+      expect(paths).to eq(["../../libs/core", "../core"])
     end
 
     it "resolves libs/ against the Gemfile's repository when run outside any repository" do
@@ -95,8 +122,10 @@ RSpec.describe Rwm::GemfileDsl do
       gemfile_dsl = Bundler::Dsl.new
       Dir.chdir(@elsewhere) { gemfile_dsl.eval_gemfile(virtual, %(rwm_lib "core"\n)) }
 
-      core = gemfile_dsl.dependencies.find { |dep| dep.name == "core" }
-      expect(core.source.path.to_s).to eq(File.join(File.realpath(@workspace), "libs", "core"))
+      source = gemfile_dsl.dependencies.find { |dep| dep.name == "core" }.source
+      expect(source.path).to be_relative
+      expect(File.realpath(File.expand_path(source.path.to_s, source.root_path.to_s)))
+        .to eq(File.join(File.realpath(@workspace), "libs", "core"))
     end
 
     it "resolves libs/ against the Gemfile's repository when run inside a different one" do
@@ -122,14 +151,14 @@ RSpec.describe Rwm::GemfileDsl do
       expected_path = File.join(root, "libs", "auth")
 
       dsl.rwm_lib("auth")
-      expect(dsl).to have_received(:gem).with("auth", path: expected_path)
+      expect(dsl).to have_received(:gem).with("auth", path: resolving_to(expected_path))
     end
 
     it "accepts string or symbol names" do
       expected_path = File.join(root, "libs", "auth")
 
       dsl.rwm_lib(:auth)
-      expect(dsl).to have_received(:gem).with("auth", path: expected_path)
+      expect(dsl).to have_received(:gem).with("auth", path: resolving_to(expected_path))
     end
 
     it "raises when the library directory does not exist" do
@@ -142,7 +171,7 @@ RSpec.describe Rwm::GemfileDsl do
       expected_path = File.join(root, "libs", "auth")
 
       dsl.rwm_lib("auth", group: :development)
-      expect(dsl).to have_received(:gem).with("auth", group: :development, path: expected_path)
+      expect(dsl).to have_received(:gem).with("auth", group: :development, path: resolving_to(expected_path))
     end
   end
 
@@ -178,8 +207,8 @@ RSpec.describe Rwm::GemfileDsl do
 
       dsl.rwm_lib("auth")
 
-      expect(dsl).to have_received(:gem).with("auth", path: File.join(root, "libs", "auth"))
-      expect(dsl).to have_received(:gem).with("core", path: File.join(root, "libs", "core"))
+      expect(dsl).to have_received(:gem).with("auth", path: resolving_to(File.join(root, "libs", "auth")))
+      expect(dsl).to have_received(:gem).with("core", path: resolving_to(File.join(root, "libs", "core")))
     end
 
     it "handles diamond deps without duplicates" do
@@ -200,7 +229,7 @@ RSpec.describe Rwm::GemfileDsl do
       dsl.rwm_lib("auth")
       dsl.rwm_lib("billing")
 
-      expect(dsl).to have_received(:gem).with("core", path: File.join(root, "libs", "core")).once
+      expect(dsl).to have_received(:gem).with("core", path: resolving_to(File.join(root, "libs", "core"))).once
     end
 
     it "does not resolve same lib twice" do
@@ -211,7 +240,7 @@ RSpec.describe Rwm::GemfileDsl do
       dsl.rwm_lib("auth")
       dsl.rwm_lib("auth")
 
-      expect(dsl).to have_received(:gem).with("auth", path: File.join(root, "libs", "auth")).once
+      expect(dsl).to have_received(:gem).with("auth", path: resolving_to(File.join(root, "libs", "auth"))).once
     end
 
     it "skips commented-out rwm_lib lines in target Gemfile" do
@@ -226,7 +255,7 @@ RSpec.describe Rwm::GemfileDsl do
 
       dsl.rwm_lib("auth")
 
-      expect(dsl).to have_received(:gem).with("auth", path: File.join(root, "libs", "auth"))
+      expect(dsl).to have_received(:gem).with("auth", path: resolving_to(File.join(root, "libs", "auth")))
       expect(dsl).not_to have_received(:gem).with("core", anything)
     end
 
@@ -247,9 +276,9 @@ RSpec.describe Rwm::GemfileDsl do
 
       dsl.rwm_lib("top")
 
-      expect(dsl).to have_received(:gem).with("top", path: File.join(root, "libs", "top"))
-      expect(dsl).to have_received(:gem).with("middle", path: File.join(root, "libs", "middle"))
-      expect(dsl).to have_received(:gem).with("base", path: File.join(root, "libs", "base"))
+      expect(dsl).to have_received(:gem).with("top", path: resolving_to(File.join(root, "libs", "top")))
+      expect(dsl).to have_received(:gem).with("middle", path: resolving_to(File.join(root, "libs", "middle")))
+      expect(dsl).to have_received(:gem).with("base", path: resolving_to(File.join(root, "libs", "base")))
     end
 
     it "handles cycles without infinite recursion" do
@@ -265,8 +294,8 @@ RSpec.describe Rwm::GemfileDsl do
 
       expect { dsl.rwm_lib("alpha") }.not_to raise_error
 
-      expect(dsl).to have_received(:gem).with("alpha", path: File.join(root, "libs", "alpha")).once
-      expect(dsl).to have_received(:gem).with("beta", path: File.join(root, "libs", "beta")).once
+      expect(dsl).to have_received(:gem).with("alpha", path: resolving_to(File.join(root, "libs", "alpha"))).once
+      expect(dsl).to have_received(:gem).with("beta", path: resolving_to(File.join(root, "libs", "beta"))).once
     end
 
     it "does not forward opts to transitive deps" do
@@ -281,8 +310,8 @@ RSpec.describe Rwm::GemfileDsl do
 
       dsl.rwm_lib("auth", group: :development)
 
-      expect(dsl).to have_received(:gem).with("auth", group: :development, path: File.join(root, "libs", "auth"))
-      expect(dsl).to have_received(:gem).with("core", path: File.join(root, "libs", "core"))
+      expect(dsl).to have_received(:gem).with("auth", group: :development, path: resolving_to(File.join(root, "libs", "auth")))
+      expect(dsl).to have_received(:gem).with("core", path: resolving_to(File.join(root, "libs", "core")))
     end
 
     it "ignores non-workspace path deps in target Gemfile" do
@@ -293,7 +322,7 @@ RSpec.describe Rwm::GemfileDsl do
 
       dsl.rwm_lib("auth")
 
-      expect(dsl).to have_received(:gem).with("auth", path: File.join(root, "libs", "auth"))
+      expect(dsl).to have_received(:gem).with("auth", path: resolving_to(File.join(root, "libs", "auth")))
       expect(dsl).not_to have_received(:gem).with("some_external", anything)
     end
 
