@@ -14,12 +14,9 @@ module Rwm
         when "clean"
           clean
         when nil
-          $stderr.puts "Usage: rwm cache clean [<package>]"
-          1
+          raise UsageError, "rwm cache needs a subcommand. Usage: rwm cache clean [<package>]"
         else
-          $stderr.puts "Unknown cache subcommand: #{subcommand}"
-          $stderr.puts "Usage: rwm cache clean [<package>]"
-          1
+          raise UsageError, "unknown cache subcommand: #{subcommand}. Usage: rwm cache clean [<package>]"
         end
       end
 

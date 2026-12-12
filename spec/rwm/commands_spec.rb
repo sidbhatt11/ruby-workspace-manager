@@ -71,15 +71,8 @@ RSpec.describe "Commands" do
       end
     end
 
-    it "returns 1 with no package name" do
-      stderr = StringIO.new
-      $stderr = stderr
-
-      result = described_class.new([]).run
-
-      $stderr = STDERR
-      expect(result).to eq(1)
-      expect(stderr.string).to include("Usage:")
+    it "raises a usage error with no package name" do
+      expect { described_class.new([]).run }.to raise_error(Rwm::UsageError, /Usage: rwm info/)
     end
 
     it "raises PackageNotFoundError for unknown package" do
@@ -163,7 +156,7 @@ RSpec.describe "Commands" do
 
         $stderr = STDERR
         $stdout = STDOUT
-        expect(result).to eq(1)
+        expect(result).to eq(Rwm::ConventionError::EXIT_CODE)
         expect(stderr.string).to include("lib 'auth' depends on app 'api'")
       end
     end
@@ -281,25 +274,11 @@ RSpec.describe "Commands" do
     end
 
     it "rejects invalid type" do
-      stderr = StringIO.new
-      $stderr = stderr
-
-      result = described_class.new(["service", "foo"]).run
-
-      $stderr = STDERR
-      expect(result).to eq(1)
-      expect(stderr.string).to include("Usage:")
+      expect { described_class.new(["service", "foo"]).run }.to raise_error(Rwm::UsageError, /Usage: rwm new/)
     end
 
     it "rejects invalid name" do
-      stderr = StringIO.new
-      $stderr = stderr
-
-      result = described_class.new(["lib", "BadName"]).run
-
-      $stderr = STDERR
-      expect(result).to eq(1)
-      expect(stderr.string).to include("Package name must start with a lowercase letter")
+      expect { described_class.new(["lib", "BadName"]).run }.to raise_error(Rwm::UsageError, /Package name must start with a lowercase letter/)
     end
 
     it "raises PackageExistsError when package already exists" do
@@ -409,26 +388,12 @@ RSpec.describe "Commands" do
       end
     end
 
-    it "returns 1 with no subcommand" do
-      stderr = StringIO.new
-      $stderr = stderr
-
-      result = described_class.new([]).run
-
-      $stderr = STDERR
-      expect(result).to eq(1)
-      expect(stderr.string).to include("Usage:")
+    it "raises a usage error with no subcommand" do
+      expect { described_class.new([]).run }.to raise_error(Rwm::UsageError, /Usage: rwm cache clean/)
     end
 
-    it "returns 1 for unknown subcommand" do
-      stderr = StringIO.new
-      $stderr = stderr
-
-      result = described_class.new(["purge"]).run
-
-      $stderr = STDERR
-      expect(result).to eq(1)
-      expect(stderr.string).to include("Unknown cache subcommand: purge")
+    it "raises a usage error for an unknown subcommand" do
+      expect { described_class.new(["purge"]).run }.to raise_error(Rwm::UsageError, /unknown cache subcommand: purge/)
     end
   end
 
@@ -472,15 +437,8 @@ RSpec.describe "Commands" do
   end
 
   describe Rwm::Commands::Run do
-    it "returns 1 with no task argument" do
-      stderr = StringIO.new
-      $stderr = stderr
-
-      result = described_class.new([]).run
-
-      $stderr = STDERR
-      expect(result).to eq(1)
-      expect(stderr.string).to include("Usage:")
+    it "raises a usage error with no task argument" do
+      expect { described_class.new([]).run }.to raise_error(Rwm::UsageError, /Usage: rwm run/)
     end
 
     it "runs a task and shows summary" do
@@ -577,18 +535,10 @@ RSpec.describe "Commands" do
         auth: { type: :lib, rakefile_content: "task :spec do; end" },
         billing: { type: :lib, rakefile_content: "task :spec do; end" }
       }) do
-        output = StringIO.new
-        stderr = StringIO.new
-        $stdout = output
-        $stderr = stderr
-
-        result = described_class.new(["--no-cache", "specc"]).run
-
+        $stdout = StringIO.new
+        expect { described_class.new(["--no-cache", "specc"]).run }
+          .to raise_error(Rwm::TaskNotDefinedError, /rake task 'specc' is not defined in any package/)
         $stdout = STDOUT
-        $stderr = STDERR
-        expect(result).to eq(1)
-        expect(stderr.string).to include("specc")
-        expect(stderr.string).to include("not defined in any package")
       end
     end
 
@@ -683,14 +633,8 @@ RSpec.describe "Commands" do
 
     it "errors when --affected and explicit packages are both given" do
       with_workspace(packages: { auth: { type: :lib } }) do
-        stderr = StringIO.new
-        $stderr = stderr
-
-        result = described_class.new(["--no-cache", "--affected", "ping", "auth"]).run
-
-        $stderr = STDERR
-        expect(result).to eq(1)
-        expect(stderr.string).to include("mutually exclusive")
+        expect { described_class.new(["--no-cache", "--affected", "ping", "auth"]).run }
+          .to raise_error(Rwm::UsageError, /mutually exclusive/)
       end
     end
 

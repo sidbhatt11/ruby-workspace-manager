@@ -19,7 +19,7 @@ module Rwm
         else
           $stderr.puts "Convention violations found:"
           violations.each { |v| $stderr.puts "  - #{v}" }
-          1
+          ConventionError::EXIT_CODE
         end
       end
     end

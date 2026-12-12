@@ -10,10 +10,7 @@ module Rwm
       def run
         name = @argv.shift
 
-        unless name
-          $stderr.puts "Usage: rwm info <package_name>"
-          return 1
-        end
+        raise UsageError, "rwm info needs a package name. Usage: rwm info <package_name>" unless name
 
         workspace = Workspace.find
         pkg = workspace.find_package(name)

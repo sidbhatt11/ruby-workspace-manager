@@ -134,13 +134,8 @@ RSpec.describe Rwm::CLI do
   end
 
   describe "bin/rwm process exit codes" do
-    let(:bin_path) { File.expand_path("../../bin/rwm", __dir__) }
-
-    def run_rwm(*args, chdir: nil)
-      env = { "BUNDLE_GEMFILE" => nil }
-      opts = {}
-      opts[:chdir] = chdir if chdir
-      Open3.capture3(env, RbConfig.ruby, bin_path, *args, **opts)
+    def run_rwm(*args, chdir: Dir.pwd)
+      run_bin_rwm(*args, dir: chdir)
     end
 
     it "exits 0 for --help" do
@@ -153,19 +148,19 @@ RSpec.describe Rwm::CLI do
       expect(status.exitstatus).to eq(0)
     end
 
-    it "exits 1 when a command fails" do
+    it "exits 4 when a named package does not exist" do
       Dir.mktmpdir do |dir|
         create_fixture_workspace(dir, packages: { core: { type: :lib } })
         _, _, status = run_rwm("info", "nonexistent", chdir: dir)
-        expect(status.exitstatus).to eq(1)
+        expect(status.exitstatus).to eq(4)
       end
     end
 
-    it "exits 1 when run is given no task" do
+    it "exits 2 when run is given no task" do
       Dir.mktmpdir do |dir|
         create_fixture_workspace(dir, packages: { core: { type: :lib } })
         _, _, status = run_rwm("run", chdir: dir)
-        expect(status.exitstatus).to eq(1)
+        expect(status.exitstatus).to eq(2)
       end
     end
   end

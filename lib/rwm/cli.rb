@@ -56,7 +56,10 @@ module Rwm
       130
     rescue Rwm::Error => e
       $stderr.puts "Error: #{e.message}"
-      1
+      e.class::EXIT_CODE
+    rescue OptionParser::ParseError => e
+      $stderr.puts "Error: #{e.message}"
+      UsageError::EXIT_CODE
     rescue StandardError => e
       $stderr.puts "Error: #{e.message}"
       Rwm.debug("#{e.class}: #{e.message}\n#{e.backtrace&.join("\n")}")

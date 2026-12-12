@@ -42,6 +42,7 @@ All notable changes to Ruby Workspace Manager are documented in this file.
   - `WORKFLOW.md`: coverage is gated, plans live in GitHub issues, and commit trailers stopped on 12 July 2026 ([#47](https://github.com/sidbhatt11/ruby-workspace-manager/issues/47))
 
 ### Added
+- Distinct exit codes: 2 usage error, 3 dependency cycle, 4 package not found, 5 convention violation, 6 unusable base ref, 7 task defined in no package; 1 stays for task failures and other errors, 130 for Ctrl+C. The table is in `docs/command-reference.md` and is a compatibility promise from 1.0 ([#23](https://github.com/sidbhatt11/ruby-workspace-manager/issues/23))
 - `DependencyGraph#cycles` — one cycle per group of mutually dependent packages, as an ordered list of names — and `CycleError.describe` for rendering one.
 - The packaged gem now ships the `docs/` guides and `CHANGELOG.md` alongside the code. Vendored or offline copies carry the full documentation, and the README's relative links to `docs/*.md` resolve inside the installed gem instead of dangling.
 - `documentation_uri` gem metadata — RubyGems.org now links directly to the guides.

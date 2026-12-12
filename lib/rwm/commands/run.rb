@@ -21,16 +21,15 @@ module Rwm
         task = @argv.shift
 
         unless task
-          $stderr.puts "Usage: rwm run <task> [<package>...] [--affected] [--base REF] [--dry-run] [--no-cache] [--buffered] [--concurrency N]"
-          return 1
+          raise UsageError, "rwm run needs a task. Usage: rwm run <task> [<package>...] [--affected] [--base REF] " \
+                            "[--dry-run] [--no-cache] [--buffered] [--concurrency N]"
         end
 
         package_names = @argv.dup.uniq
         @argv.clear
 
         if package_names.any? && @affected_only
-          $stderr.puts "Error: --affected and explicit package names are mutually exclusive."
-          return 1
+          raise UsageError, "--affected and explicit package names are mutually exclusive."
         end
 
         workspace = Workspace.find
@@ -163,8 +162,7 @@ module Rwm
           return 0
         end
 
-        $stderr.puts "Error: rake task '#{task}' is not defined in any package."
-        1
+        raise TaskNotDefinedError, task
       end
 
       def parse_options
@@ -195,7 +193,7 @@ module Rwm
         parser.parse!(@argv)
 
         if @concurrency && @concurrency < 1
-          raise Rwm::Error, "--concurrency must be 1 or greater (got #{@concurrency})"
+          raise UsageError, "--concurrency must be 1 or greater (got #{@concurrency})"
         end
       end
     end

@@ -20,14 +20,10 @@ module Rwm
         type = @argv.shift
         name = @argv.shift
 
-        unless %w[app lib].include?(type)
-          $stderr.puts "Usage: rwm new <app|lib> <name>"
-          return 1
-        end
+        raise UsageError, "rwm new needs app or lib. Usage: rwm new <app|lib> <name>" unless %w[app lib].include?(type)
 
         unless valid_name?(name)
-          $stderr.puts "Package name must start with a lowercase letter and contain only lowercase letters, digits, and underscores."
-          return 1
+          raise UsageError, "Package name must start with a lowercase letter and contain only lowercase letters, digits, and underscores."
         end
 
         workspace = Workspace.find

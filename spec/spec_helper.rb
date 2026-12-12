@@ -10,6 +10,8 @@ end
 require "rwm"
 require "tmpdir"
 require "fileutils"
+require "open3"
+require "rbconfig"
 
 RSpec.configure do |config|
   config.expect_with :rspec do |expectations|
@@ -118,7 +120,21 @@ module LocaleHelper
   end
 end
 
+# Runs bin/rwm as a separate process, loading lib/ from this checkout. Without
+# -I, a fixture directory has no bundle to find rwm through and bin/rwm dies
+# with a LoadError, which an exit-status check would mistake for a result.
+module BinHelper
+  BIN = File.expand_path("../bin/rwm", __dir__)
+  LIB = File.expand_path("../lib", __dir__)
+
+  def run_bin_rwm(*args, dir: Dir.pwd)
+    env = { "BUNDLE_GEMFILE" => nil, "RUBYOPT" => nil, "RUBYLIB" => nil }
+    Open3.capture3(env, RbConfig.ruby, "-I", LIB, BIN, *args, chdir: dir)
+  end
+end
+
 RSpec.configure do |config|
   config.include FixtureHelper
+  config.include BinHelper
   config.include LocaleHelper
 end

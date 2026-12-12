@@ -20,6 +20,22 @@
 | `rwm help` | Show available commands. |
 | `rwm version` | Show version. |
 
+## Exit codes
+
+Scripts and CI can tell failures apart by exit code. From 1.0 these codes are part of RWM's compatibility promise and will not change.
+
+| Code | Meaning |
+|------|---------|
+| `0` | Success, including "nothing to run" (no affected packages, everything cached) |
+| `1` | A task failed in at least one package, or an error not listed below |
+| `2` | Usage error: unknown flag, missing or invalid argument |
+| `3` | Dependency cycle among the packages to run |
+| `4` | A package named on the command line does not exist |
+| `5` | Convention violation: `rwm check` found one, or two packages share a name |
+| `6` | The base ref for affected detection cannot be used (missing, or no merge base) |
+| `7` | No package in the workspace defines the requested task |
+| `130` | Interrupted (Ctrl+C) |
+
 ## `rwm run` flags
 
 | Flag | Description |
