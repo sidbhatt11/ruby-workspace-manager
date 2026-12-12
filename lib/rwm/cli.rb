@@ -20,6 +20,10 @@ module Rwm
     }.freeze
 
     def self.run(argv)
+      # Unbuffered, so task output reaches a pipe (a CI log) as it arrives, and
+      # a failed write leaves nothing behind for the flush Process.spawn does
+      # before it forks, which would fail every task started afterwards.
+      $stdout.sync = true
       new(argv).run
     end
 

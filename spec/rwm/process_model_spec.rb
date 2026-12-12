@@ -44,28 +44,43 @@ RSpec.describe "Running task processes" do
   end
 
   describe "when output cannot be written (a closed terminal, a closed pipe)" do
-    it "keeps starting tasks, reading their output and keeping it" do
+    it "keeps starting tasks when its output closes partway through a run" do
       Dir.mktmpdir do |dir|
-        create_fixture_workspace(dir, packages: { auth: { type: :lib }, billing: { type: :lib } })
-        workspace = Rwm::Workspace.find(dir)
-        graph = Rwm::DependencyGraph.build(workspace)
-        runner = Rwm::TaskRunner.new(graph, packages: workspace.packages, concurrency: 1)
-        # rwm's stdout on a pipe is buffered, so a write error can surface
-        # later, in the flush Process.spawn does before it forks.
+        rakefile = %(task(:ping) { 3.times { |i| puts "line \#{i}" }; File.write("ran", "") }\n)
+        create_fixture_workspace(dir, packages: {
+                                   auth: { type: :lib, rakefile_content: rakefile },
+                                   billing: { type: :lib, rakefile_content: rakefile }
+                                 })
+        # rwm's stdout on a pipe is buffered unless rwm says otherwise, so a
+        # write error can surface later, in the flush Process.spawn does before
+        # it forks. The reader goes away once it has the run header, like head.
         reader, writer = IO.pipe
-        reader.close
         writer.sync = false
+        head = Thread.new do
+          seen = +""
+          seen << reader.readpartial(4096) until seen.include?("Running `rake ping`")
+        rescue EOFError
+          nil
+        ensure
+          reader.close
+        end
 
         $stdout = writer
         begin
-          runner.run_command { |_pkg| ["ruby", "-e", "3.times { |i| puts \"line \#{i}\" }"] }
+          Dir.chdir(dir) { Rwm::CLI.run(%w[run ping --no-cache --concurrency 1]) }
         ensure
           $stdout = STDOUT
-          writer.close rescue nil
+          head.join(5)
+          begin
+            writer.close
+          rescue SystemCallError
+            nil
+          end
         end
 
-        expect(runner.results.map(&:status)).to eq(%i[passed passed]), runner.results.map(&:output).join("\n")
-        expect(runner.results.map(&:output)).to all(include("line 2"))
+        %w[auth billing].each do |name|
+          expect(File).to exist(File.join(dir, "libs", name, "ran")), "#{name} did not run"
+        end
       end
     end
   end

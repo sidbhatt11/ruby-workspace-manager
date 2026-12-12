@@ -78,6 +78,7 @@ module Rwm
       skipped = Set.new
       running = {}
       @interrupted = false
+      @suspended = false
 
       mutex = Mutex.new
       condition = ConditionVariable.new
@@ -100,11 +101,6 @@ module Rwm
         signal_children("CONT")
       end
       previous_traps = {}
-      # Unbuffered, so lines reach a pipe (a CI log) as they arrive, and a failed
-      # write leaves nothing behind for the flush Process.spawn does before it
-      # forks, which would fail every later task.
-      previous_sync = $stdout.sync
-      $stdout.sync = true
       STOP_SIGNALS.each { |sig| previous_traps[sig] = trap_unless_ignored(sig, interrupt) }
       previous_traps["TSTP"] = trap_unless_ignored("TSTP", suspend)
       previous_traps["CONT"] = Signal.trap("CONT", resume)
@@ -186,7 +182,6 @@ module Rwm
       @results
     ensure
       previous_traps&.each { |sig, handler| Signal.trap(sig, handler || "DEFAULT") }
-      $stdout.sync = previous_sync unless previous_sync.nil?
     end
 
     # A signal that was ignored when rwm started (nohup ignores SIGHUP; a
@@ -271,7 +266,11 @@ module Rwm
       err_write.close
       @children[pkg.name] = pid
       signal_children("TERM") if @interrupted
-      kill_groups([pid], "STOP") if @suspended
+      if @suspended
+        kill_groups([pid], "STOP")
+        # a resume may have run between the check and the STOP
+        kill_groups([pid], "CONT") unless @suspended
+      end
 
       readers = [out_read, err_read].map { |io| Thread.new { pump(io, prefix, output) } }
       readers.each(&:join)
