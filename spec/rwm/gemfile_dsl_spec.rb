@@ -14,6 +14,22 @@ RSpec.describe Rwm::GemfileDsl do
       expect(File.directory?(File.join(root, ".git"))).to be true
     end
 
+    it "reads a non-ASCII root as UTF-8 when the locale encoding is US-ASCII (LC_ALL=C)" do
+      saved_root = Rwm.workspace_root
+      Dir.mktmpdir do |tmp|
+        dir = File.join(tmp, "dépôt")
+        FileUtils.mkdir_p(dir)
+        system("git", "init", "--quiet", dir)
+
+        root = Dir.chdir(dir) { with_c_locale_encoding { Bundler::Dsl.new.rwm_workspace_root } }
+
+        expect(root).to eq(File.realpath(dir))
+        expect(root.encoding).to eq(Encoding::UTF_8)
+      end
+    ensure
+      Rwm.workspace_root = saved_root
+    end
+
     it "raises when not inside a git repository" do
       fresh_dsl = Bundler::Dsl.new
       allow(Open3).to receive(:capture3).with("git", "rev-parse", "--show-toplevel")

@@ -97,6 +97,28 @@ module FixtureHelper
   end
 end
 
+# LC_ALL=C makes Ruby tag subprocess output as US-ASCII. Setting the default
+# external encoding reproduces that inside the test process.
+module LocaleHelper
+  def with_c_locale_encoding
+    original = Encoding.default_external
+    set_default_external(Encoding::US_ASCII)
+    yield
+  ensure
+    set_default_external(original)
+  end
+
+  private
+
+  def set_default_external(encoding)
+    verbose, $VERBOSE = $VERBOSE, nil
+    Encoding.default_external = encoding
+  ensure
+    $VERBOSE = verbose
+  end
+end
+
 RSpec.configure do |config|
   config.include FixtureHelper
+  config.include LocaleHelper
 end

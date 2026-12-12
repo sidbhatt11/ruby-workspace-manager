@@ -23,6 +23,20 @@ RSpec.describe Rwm::Workspace do
       end
     end
 
+    it "reads a non-ASCII root as UTF-8 when the locale encoding is US-ASCII (LC_ALL=C)" do
+      Dir.mktmpdir do |tmp|
+        dir = File.join(tmp, "dépôt")
+        FileUtils.mkdir_p(dir)
+        create_fixture_workspace(dir, packages: { auth: { type: :lib } })
+
+        workspace = with_c_locale_encoding { described_class.find(dir) }
+
+        expect(workspace.root).to eq(File.realpath(dir))
+        expect(workspace.root.encoding).to eq(Encoding::UTF_8)
+        expect(workspace.find_package("auth").relative_path(workspace.root)).to eq("libs/auth")
+      end
+    end
+
     it "raises WorkspaceNotFoundError when not in a git repo" do
       Dir.mktmpdir do |dir|
         expect { described_class.find(dir) }.to raise_error(Rwm::WorkspaceNotFoundError)

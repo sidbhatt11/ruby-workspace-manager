@@ -190,7 +190,7 @@ module Rwm
       )
       return [] unless status.success?
 
-      files = output.split("\0")
+      files = Rwm.nul_split(output)
                     .reject(&:empty?)
                     .sort
                     .map { |f| File.join(package.path, f) }

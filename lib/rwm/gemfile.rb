@@ -41,7 +41,7 @@ module Rwm
     def rwm_workspace_root
       @rwm_workspace_root ||= begin
         out, _, status = Open3.capture3("git", "rev-parse", "--show-toplevel")
-        root = status.success? ? out.strip : ""
+        root = status.success? ? out.dup.force_encoding(Encoding::UTF_8).strip : ""
         raise "rwm: not inside a git repository" if root.empty?
         Rwm.workspace_root ||= root
         root

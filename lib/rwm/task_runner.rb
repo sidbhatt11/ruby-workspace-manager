@@ -166,7 +166,7 @@ module Rwm
       output = format_output(prefix, stdout, stderr)
 
       # Detect "task not found" and treat as skipped, not failed
-      if !status.success? && stderr.match?(NO_TASK_PATTERN)
+      if !status.success? && stderr.scrub.match?(NO_TASK_PATTERN)
         Rwm.debug("#{pkg.name}: task not found (matched: #{stderr.lines.first&.chomp})")
         return Result.new(
           package_name: pkg.name,

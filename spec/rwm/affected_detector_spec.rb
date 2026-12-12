@@ -448,6 +448,39 @@ RSpec.describe Rwm::AffectedDetector do
       end
     end
 
+    context "when the locale encoding is US-ASCII (LC_ALL=C)" do
+      it "maps an untracked non-ASCII file name to its package" do
+        Dir.mktmpdir do |dir|
+          clean_two_package_workspace(dir)
+          File.write(File.join(dir, "libs/billing/lib/café.rb"), "x")
+
+          expect(with_c_locale_encoding { affected_names(dir) }).to eq(["billing"])
+        end
+      end
+
+      it "maps a committed non-ASCII file name to its package" do
+        Dir.mktmpdir do |dir|
+          setup_git_workspace(dir,
+            packages: { auth: { type: :lib }, billing: { type: :lib } },
+            changed_files: { "libs/billing/lib/café.rb" => "x" }
+          )
+
+          expect(with_c_locale_encoding { affected_names(dir, committed_only: true) }).to eq(["billing"])
+        end
+      end
+
+      it "works in a workspace whose path is not ASCII" do
+        Dir.mktmpdir do |tmp|
+          dir = File.join(tmp, "dépôt")
+          FileUtils.mkdir_p(dir)
+          clean_two_package_workspace(dir)
+          File.write(File.join(dir, "libs/billing/lib/new.rb"), "x")
+
+          expect(with_c_locale_encoding { affected_names(dir) }).to eq(["billing"])
+        end
+      end
+    end
+
     it "ignores a .code-workspace file at the root" do
       Dir.mktmpdir do |dir|
         clean_two_package_workspace(dir)

@@ -18,7 +18,7 @@ module Rwm
     def self.find(start_dir = Dir.pwd)
       dir = File.expand_path(start_dir)
       git_root, _, status = Open3.capture3("git", "-C", dir, "rev-parse", "--show-toplevel")
-      git_root = status.success? ? git_root.chomp : ""
+      git_root = status.success? ? Rwm.utf8(git_root).chomp : ""
 
       raise WorkspaceNotFoundError if git_root.empty?
 

@@ -28,6 +28,19 @@ module Rwm
     { "BUNDLE_GEMFILE" => File.join(dir, "Gemfile"), "BUNDLE_LOCKFILE" => nil }
   end
 
+  # Subprocess output is tagged with the locale's encoding, which is US-ASCII
+  # under LC_ALL=C, and string operations then reject UTF-8 bytes. git emits
+  # paths as raw bytes, so read them as UTF-8.
+  def self.utf8(output)
+    output.dup.force_encoding(Encoding::UTF_8)
+  end
+
+  # Splits NUL-separated git output (-z) without raising on names that are not
+  # valid UTF-8.
+  def self.nul_split(output)
+    output.b.split("\0").map { |path| utf8(path) }
+  end
+
   autoload :Workspace,         "rwm/workspace"
   autoload :Package,           "rwm/package"
   autoload :GemfileParser,     "rwm/gemfile_parser"

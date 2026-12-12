@@ -110,24 +110,24 @@ module Rwm
                   "(e.g. `git fetch --unshallow`) or pass a valid --base."
         )
       end
-      files.merge(committed.split("\0"))
+      files.merge(Rwm.nul_split(committed))
 
       unless @committed_only
         # 2. Staged changes (not yet committed)
         Rwm.debug("affected: git diff --name-only --cached")
         staged, _, status = Open3.capture3("git", "-C", workspace.root, "diff", "--name-only", "-z", "--cached")
-        files.merge(staged.split("\0")) if status.success?
+        files.merge(Rwm.nul_split(staged)) if status.success?
 
         # 3. Unstaged working directory changes
         Rwm.debug("affected: git diff --name-only")
         unstaged, _, status = Open3.capture3("git", "-C", workspace.root, "diff", "--name-only", "-z")
-        files.merge(unstaged.split("\0")) if status.success?
+        files.merge(Rwm.nul_split(unstaged)) if status.success?
 
         # 4. Untracked files that git does not ignore. The task cache hashes these,
         # so affected detection has to see them too.
         Rwm.debug("affected: git ls-files --others --exclude-standard")
         untracked, _, status = Open3.capture3("git", "-C", workspace.root, "ls-files", "-z", "--others", "--exclude-standard")
-        files.merge(untracked.split("\0")) if status.success?
+        files.merge(Rwm.nul_split(untracked)) if status.success?
       end
 
       result = files.reject(&:empty?).to_a

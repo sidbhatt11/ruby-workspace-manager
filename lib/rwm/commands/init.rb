@@ -57,7 +57,7 @@ module Rwm
         out, _, status = Open3.capture3("git", "rev-parse", "--show-toplevel")
         raise Rwm::Error, "Not inside a git repository. Run `git init` first." unless status.success?
 
-        out.chomp
+        Rwm.utf8(out).chomp
       end
 
       def parse_options

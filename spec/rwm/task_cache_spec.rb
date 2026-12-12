@@ -37,6 +37,21 @@ RSpec.describe Rwm::TaskCache do
       end
     end
 
+    it "hashes non-ASCII file names the same when the locale encoding is US-ASCII (LC_ALL=C)" do
+      Dir.mktmpdir do |dir|
+        create_fixture_workspace(dir, packages: { auth: { type: :lib } })
+        workspace = Rwm::Workspace.find(dir)
+        graph = Rwm::DependencyGraph.build(workspace)
+        pkg = workspace.find_package("auth")
+        File.write(File.join(pkg.path, "lib", "café.rb"), "x")
+
+        utf8_hash = described_class.new(workspace, graph).content_hash(pkg)
+        c_locale_hash = with_c_locale_encoding { described_class.new(workspace, graph).content_hash(pkg) }
+
+        expect(c_locale_hash).to eq(utf8_hash)
+      end
+    end
+
     it "changes when a dependency's source changes" do
       Dir.mktmpdir do |dir|
         create_fixture_workspace(dir, packages: {

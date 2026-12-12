@@ -71,6 +71,25 @@ RSpec.describe Rwm::TaskRunner do
       end
     end
 
+    it "reports a failing task with non-ASCII output as failed when the locale encoding is US-ASCII (LC_ALL=C)" do
+      Dir.mktmpdir do |dir|
+        create_fixture_workspace(dir, packages: { auth: { type: :lib } })
+        workspace = Rwm::Workspace.find(dir)
+        graph = Rwm::DependencyGraph.build(workspace)
+        runner = described_class.new(graph, packages: workspace.packages)
+
+        $stdout = StringIO.new
+        with_c_locale_encoding do
+          runner.run_command { |_pkg| ["ruby", "-e", "warn 'échec ✗'; exit 1"] }
+        end
+        $stdout = STDOUT
+
+        result = runner.results.first
+        expect(result.status).to eq(:failed)
+        expect(result.output.b).to include("échec".b)
+      end
+    end
+
     it "runs a command in each package" do
       Dir.mktmpdir do |dir|
         create_fixture_workspace(dir, packages: {
