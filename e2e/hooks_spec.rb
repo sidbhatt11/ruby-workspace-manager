@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "e2e_helper"
+require "timeout"
 
 # docs/conventions-and-hooks.md and docs/bootstrap.md: the hooks bootstrap
 # installs, exercised through real git commits and pushes.
@@ -95,6 +96,37 @@ RSpec.describe "git hooks installed by bootstrap" do
 
       expect(push.success?).to be(false), push.to_s
       expect(expect_exit(rwm("check", dir: @dir), 5).out + rwm("check", dir: @dir).err).to include("core")
+    end
+  end
+
+  # docs/running-tasks.md: interrupting rwm outside a task run (#62), here
+  # during the root's rake bootstrap, as a cancelled CI job would.
+  describe "an interrupted bootstrap" do
+    it "exits 130 on SIGTERM and leaves the root's bootstrap task not running" do
+      dir = workspace("interrupted")
+      pid_file = File.join(dir, "bootstrap.pid")
+      File.write(File.join(dir, "Rakefile"), %(task(:bootstrap) { File.write(#{pid_file.inspect}, Process.pid.to_s); sleep 30 }\n))
+      rwm_pid = Bundler.with_unbundled_env { Process.spawn(E2E.env, "rwm", "bootstrap", chdir: dir, out: File::NULL, err: File::NULL) }
+      task_pid = nil
+      begin
+        Timeout.timeout(60) { sleep 0.1 until File.exist?(pid_file) && !File.read(pid_file).empty? }
+        task_pid = File.read(pid_file).to_i
+
+        Process.kill("TERM", rwm_pid)
+        status = Timeout.timeout(15) { Process.wait2(rwm_pid).last }
+
+        expect(status.exitstatus).to eq(130)
+        Timeout.timeout(5) { sleep 0.05 while process_alive?(task_pid) }
+      ensure
+        [rwm_pid, task_pid].compact.each { |pid| Process.kill("KILL", pid) if process_alive?(pid) }
+      end
+    end
+
+    def process_alive?(pid)
+      Process.kill(0, pid)
+      true
+    rescue Errno::ESRCH
+      false
     end
   end
 

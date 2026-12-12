@@ -26,7 +26,7 @@ module Rwm
     # bundler could not start), so the caller can run the task and let the
     # failure show.
     def self.task_defined?(dir, task)
-      out, _, status = Open3.capture3(
+      out, _, status = Subprocess.capture3(
         Rwm.bundle_env(dir), "bundle", "exec", "ruby", "-e", SCRIPT, "--", without_args(task),
         chdir: dir
       )

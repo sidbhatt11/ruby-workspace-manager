@@ -47,13 +47,13 @@ rwm run spec --buffered
 
 ## Stopping a run
 
-Ctrl+C, Ctrl+\\, closing the terminal, or SIGTERM sent to the `rwm` process (as CI systems do when a job is cancelled) stops the run. RWM sends SIGTERM to every running task, including the processes those tasks started; any still running after 2 seconds get SIGKILL. No new packages start, and RWM exits 130. (Outside a task run, for example during bootstrap's `bundle install`, only Ctrl+C gives 130 so far; SIGTERM ends RWM by the signal itself ([#62](https://github.com/sidbhatt11/ruby-workspace-manager/issues/62)).)
+Ctrl+C, Ctrl+\\, closing the terminal, or SIGTERM sent to the `rwm` process (as CI systems do when a job is cancelled) stops the run. RWM sends SIGTERM to every running task, including the processes those tasks started; any still running after 2 seconds get SIGKILL. No new packages start, and RWM exits 130.
 
 Ctrl+Z pauses the running tasks along with RWM, and `fg` (or SIGCONT) resumes them together.
 
 A signal that was ignored when RWM started stays ignored, so `nohup rwm run spec &` keeps running after you log out.
 
-Each task runs in its own process group, so signals from the terminal reach RWM, which passes them on; it does not depend on the signal reaching each task directly.
+Each task runs in its own process group, so signals from the terminal reach RWM, which passes them on; it does not depend on the signal reaching each task directly. The same holds outside a task run: interrupting `rwm bootstrap` during a `bundle install`, or any command while it probes packages, stops those processes too and exits 130.
 
 ## Failure handling
 

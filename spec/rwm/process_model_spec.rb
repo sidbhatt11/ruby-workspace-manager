@@ -158,6 +158,42 @@ RSpec.describe "Running task processes" do
     end
   end
 
+  # Outside a task run (#62): here rwm's task probe loads a Rakefile that
+  # hangs while loading, in a child of its own.
+  describe "when rwm is signalled outside a task run" do
+    def hanging_probe_workspace(dir)
+      rakefile = %(File.write(File.join(__dir__, "probe.pid"), Process.pid.to_s)\nsleep 30\ntask(:ping) { }\n)
+      create_fixture_workspace(dir, packages: { auth: { type: :lib, rakefile_content: rakefile } })
+      File.join(dir, "libs", "auth", "probe.pid")
+    end
+
+    %w[TERM HUP INT].each do |signal|
+      it "exits 130 on SIG#{signal} and leaves no probe running" do
+        Dir.mktmpdir do |dir|
+          pid_file = hanging_probe_workspace(dir)
+          log = File.join(dir, "rwm.log")
+          rwm_pid = Bundler.with_unbundled_env do
+            Process.spawn(RbConfig.ruby, "-I", BinHelper::LIB, BinHelper::BIN, "ping", "--no-cache",
+                          chdir: dir, out: log, err: log)
+          end
+          probe_pid = nil
+          begin
+            wait_until(30) { File.exist?(pid_file) && !File.read(pid_file).empty? }
+            probe_pid = File.read(pid_file).to_i
+
+            Process.kill(signal, rwm_pid)
+            status = Timeout.timeout(10) { Process.wait2(rwm_pid).last }
+
+            expect(status.exitstatus).to eq(130), "#{status.inspect}\n#{File.read(log)}"
+            wait_until(5) { !alive?(probe_pid) }
+          ensure
+            [rwm_pid, probe_pid].compact.each { |pid| Process.kill("KILL", pid) if alive?(pid) }
+          end
+        end
+      end
+    end
+  end
+
   describe "process tracking" do
     it "keeps a finished task's pid reserved while something it started still holds its output" do
       Dir.mktmpdir do |dir|

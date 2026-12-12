@@ -154,7 +154,7 @@ module Rwm
         return unless File.exist?(File.join(dir, "Gemfile"))
 
         puts "  bundle install..."
-        _, _, status = Open3.capture3(Rwm.bundle_env(dir), "bundle", "install", chdir: dir)
+        _, _, status = Subprocess.capture3(Rwm.bundle_env(dir), "bundle", "install", chdir: dir)
         unless status.success?
           raise BootstrapError, "bundle install failed in #{dir}"
         end
@@ -170,7 +170,7 @@ module Rwm
         return if TaskProbe.task_defined?(dir, "bootstrap") == false
 
         puts "  rake bootstrap..."
-        _, _, status = Open3.capture3(Rwm.bundle_env(dir), "bundle", "exec", "rake", "bootstrap", chdir: dir)
+        _, _, status = Subprocess.capture3(Rwm.bundle_env(dir), "bundle", "exec", "rake", "bootstrap", chdir: dir)
         unless status.success?
           raise BootstrapError, "rake bootstrap failed in #{dir}"
         end

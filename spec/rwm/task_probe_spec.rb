@@ -76,7 +76,7 @@ RSpec.describe Rwm::TaskProbe do
     it "returns nil instead of raising when bundle cannot be started" do
       Dir.mktmpdir do |dir|
         pkg = package_with_rakefile(dir, "task :spec do; end\n")
-        allow(Open3).to receive(:capture3).and_raise(Errno::ENOENT, "bundle")
+        allow(Rwm::Subprocess).to receive(:capture3).and_raise(Errno::ENOENT, "bundle")
 
         expect(described_class.task_defined?(pkg.path, "spec")).to be_nil
       end

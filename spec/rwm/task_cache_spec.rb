@@ -464,7 +464,7 @@ RSpec.describe Rwm::TaskCache do
         cache = described_class.new(workspace, graph)
 
         ok_status = instance_double(Process::Status, success?: true)
-        allow(Open3).to receive(:capture3)
+        allow(Rwm::Subprocess).to receive(:capture3)
           .with(hash_including("BUNDLE_GEMFILE"), "bundle", "exec", "rake", "rwm:cache_config", chdir: anything)
           .and_return(['{"spec": {}}', "", ok_status])
 
@@ -487,7 +487,7 @@ RSpec.describe Rwm::TaskCache do
         pkg = workspace.find_package("auth")
 
         ok_status = instance_double(Process::Status, success?: true)
-        allow(Open3).to receive(:capture3)
+        allow(Rwm::Subprocess).to receive(:capture3)
           .with(hash_including("BUNDLE_GEMFILE"), "bundle", "exec", "rake", "rwm:cache_config", chdir: pkg.path)
           .and_return(['{"spec": {}}', "", ok_status])
 
@@ -495,7 +495,7 @@ RSpec.describe Rwm::TaskCache do
         cache.cache_declarations(pkg)
         cache.cache_declarations(pkg)
 
-        expect(Open3).to have_received(:capture3)
+        expect(Rwm::Subprocess).to have_received(:capture3)
           .with(hash_including("BUNDLE_GEMFILE"), "bundle", "exec", "rake", "rwm:cache_config", chdir: pkg.path)
           .once
       end
@@ -511,7 +511,7 @@ RSpec.describe Rwm::TaskCache do
         cache = described_class.new(workspace, graph)
         pkg = workspace.find_package("auth")
 
-        allow(Open3).to receive(:capture3)
+        allow(Rwm::Subprocess).to receive(:capture3)
           .with(hash_including("BUNDLE_GEMFILE"), "bundle", "exec", "rake", "rwm:cache_config", chdir: pkg.path)
           .and_return(['{"spec": {}}', "", instance_double(Process::Status, success?: true)])
 
@@ -519,7 +519,7 @@ RSpec.describe Rwm::TaskCache do
         result2 = cache.cache_declarations(pkg)
 
         expect(result1).to eq(result2)
-        expect(Open3).to have_received(:capture3).once
+        expect(Rwm::Subprocess).to have_received(:capture3).once
       end
     end
   end
@@ -554,7 +554,7 @@ RSpec.describe Rwm::TaskCache do
         cache = described_class.new(workspace, graph)
         pkg = workspace.find_package("auth")
 
-        allow(Open3).to receive(:capture3)
+        allow(Rwm::Subprocess).to receive(:capture3)
           .with(hash_including("BUNDLE_GEMFILE"), "bundle", "exec", "rake", "rwm:cache_config", chdir: pkg.path)
           .and_return(["", "error", instance_double(Process::Status, success?: false)])
 
@@ -570,7 +570,7 @@ RSpec.describe Rwm::TaskCache do
         cache = described_class.new(workspace, graph)
         pkg = workspace.find_package("auth")
 
-        allow(Open3).to receive(:capture3)
+        allow(Rwm::Subprocess).to receive(:capture3)
           .with(hash_including("BUNDLE_GEMFILE"), "bundle", "exec", "rake", "rwm:cache_config", chdir: pkg.path)
           .and_return(["not json{", "", instance_double(Process::Status, success?: true)])
 
@@ -586,7 +586,7 @@ RSpec.describe Rwm::TaskCache do
         cache = described_class.new(workspace, graph)
         pkg = workspace.find_package("auth")
 
-        allow(Open3).to receive(:capture3)
+        allow(Rwm::Subprocess).to receive(:capture3)
           .with(hash_including("BUNDLE_GEMFILE"), "bundle", "exec", "rake", "rwm:cache_config", chdir: pkg.path)
           .and_return(["", "", instance_double(Process::Status, success?: true)])
 

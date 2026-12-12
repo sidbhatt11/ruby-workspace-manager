@@ -730,8 +730,8 @@ RSpec.describe "Commands" do
       def stub_cache_declarations(declarations)
         ok_status = instance_double(Process::Status, success?: true)
         json_output = JSON.generate(declarations)
-        original_capture3 = Open3.method(:capture3)
-        allow(Open3).to receive(:capture3) do |*args, **kwargs|
+        original_capture3 = Rwm::Subprocess.method(:capture3)
+        allow(Rwm::Subprocess).to receive(:capture3) do |*args, **kwargs|
           if args.include?("rwm:cache_config")
             [json_output, "", ok_status]
           else
@@ -1065,14 +1065,7 @@ RSpec.describe "Commands" do
   describe Rwm::Commands::Bootstrap do
     def stub_bundle_commands
       ok_status = instance_double(Process::Status, success?: true)
-      original_capture3 = Open3.method(:capture3)
-      allow(Open3).to receive(:capture3) do |*args, **kwargs|
-        if args.any? { |a| a == "bundle" }
-          ["", "", ok_status]
-        else
-          original_capture3.call(*args, **kwargs)
-        end
-      end
+      allow(Rwm::Subprocess).to receive(:capture3).and_return(["", "", ok_status])
       allow(Rwm::TaskProbe).to receive(:task_defined?).and_return(true)
       allow(Rwm::TaskProbe).to receive(:task_defined_in) { |pkgs, _| pkgs.to_h { |p| [p.name, true] } }
     end

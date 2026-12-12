@@ -57,6 +57,7 @@ module Rwm
       out.sync = true
       $stdout = stdout_guard = OutputGuard.new(out)
       $stderr = stderr_guard = OutputGuard.new(err)
+      previous_traps = trap_stop_signals
       code = new(argv).run
       error = stdout_guard.unexpected_failure
       return code unless error
@@ -68,9 +69,29 @@ module Rwm
       stderr_guard.puts "rwm: writing to stdout failed (#{reason}); later output was dropped"
       code.zero? ? 1 : code
     ensure
+      previous_traps&.each { |signal, handler| Signal.trap(signal, handler || "DEFAULT") }
       $stdout = out if out
       $stderr = err if err
     end
+
+    # Signals that stop the command. Each stops the children rwm started
+    # outside a task run and raises Interrupt, which exits 130; a task run
+    # installs its own handling for the length of the run. A signal that was
+    # ignored when rwm started (nohup) stays ignored.
+    STOP_SIGNALS = %w[INT TERM HUP QUIT].freeze
+
+    def self.trap_stop_signals
+      handler = proc do
+        Subprocess.terminate_all
+        raise Interrupt
+      end
+      STOP_SIGNALS.to_h do |signal|
+        previous = Signal.trap(signal, handler)
+        Signal.trap(signal, "IGNORE") if previous == "IGNORE"
+        [signal, previous]
+      end
+    end
+    private_class_method :trap_stop_signals
 
     def initialize(argv)
       @argv = argv.dup
@@ -105,6 +126,7 @@ module Rwm
       command_class = const_name.split("::").reduce(Rwm) { |mod, name| mod.const_get(name) }
       command_class.new(@argv).run
     rescue Interrupt
+      Subprocess.finish_stopping
       $stderr.puts "\nInterrupted."
       130
     rescue Rwm::Error => e

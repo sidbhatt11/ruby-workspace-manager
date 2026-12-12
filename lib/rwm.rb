@@ -50,6 +50,7 @@ module Rwm
   autoload :AffectedDetector,  "rwm/affected_detector"
   autoload :TaskCache,         "rwm/task_cache"
   autoload :TaskProbe,         "rwm/task_probe"
+  autoload :Subprocess,        "rwm/subprocess"
   autoload :GitHooks,          "rwm/git_hooks"
   autoload :Overcommit,        "rwm/overcommit"
   autoload :VscodeWorkspace,   "rwm/vscode_workspace"
