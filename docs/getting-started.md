@@ -52,7 +52,7 @@ The scaffold includes:
 
 - **Gemfile** — Sources rubygems.org, loads the gemspec, includes development dependencies (`rake`, the chosen test gem, `ruby_workspace_manager`), and requires `rwm/gemfile` for the `rwm_lib` helper.
 - **Gemspec** — Minimal spec. Libraries use `require_paths = ["lib"]` and declare `spec.files`; applications use `require_paths = ["app"]` and omit `spec.files`.
-- **Rakefile** — A `cacheable_task` for the test framework (`:spec` for rspec, `:test` for minitest) plus an empty `:bootstrap` task. With `--test=none`, only the bootstrap task is generated. (`cacheable_task` enables [task caching](running-tasks.md#task-caching) — it works like a normal Rake `task` but RWM can skip it when inputs haven't changed.)
+- **Rakefile** — A `cacheable_task` for the test framework (`:spec` for rspec, `:test` for minitest) plus a placeholder `:bootstrap` task that prints a reminder. With `--test=none`, only the bootstrap task is generated. (`cacheable_task` enables [task caching](running-tasks.md#task-caching) — it works like a normal Rake `task` but RWM can skip it when inputs haven't changed.)
 - **Source file** — `lib/<name>.rb` for libraries, `app/<name>.rb` for applications. Module stub.
 - **Test helper** — `spec/spec_helper.rb` for rspec, `test/test_helper.rb` for minitest. Omitted with `--test=none`.
 
@@ -144,7 +144,7 @@ Transitive resolution uses `Bundler::Dsl.eval_gemfile` — the same mechanism Bu
 rwm graph
 ```
 
-Parses every package's Gemfile, constructs a DAG using Ruby's `TSort` module (Tarjan's algorithm), writes it to `.rwm/graph.json`, and prints a summary.
+Parses every package's Gemfile, builds the dependency graph from the `path:` dependencies, writes it to `.rwm/graph.json`, and prints a summary. Ruby's `TSort` module (Tarjan's algorithm) later orders the graph for task runs and finds cycles.
 
 ### Caching and staleness
 

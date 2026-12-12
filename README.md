@@ -93,7 +93,7 @@ The `.rwm/` directory is created automatically and gitignored by `rwm init`. It 
 
 ## Design philosophy
 
-**No third-party dependencies.** RWM depends only on what ships with Ruby: the standard library, Bundler, and `tsort` for topological sorting. No Thor, no custom graph library. The gemspec does declare `tsort`, because Ruby 4 ships it as a bundled gem rather than as part of the default library and bundled gems have to be declared. It is already present on a standard Ruby install, so installing RWM downloads nothing else.
+**No third-party dependencies.** RWM depends only on what ships with Ruby: the standard library, Bundler, and `tsort` for topological sorting. No Thor, no custom graph library. The gemspec does declare `tsort`: Ruby 4.1 moves it from the default gems to the bundled gems, and bundled gems have to be declared. It is already present on a standard Ruby install, so installing RWM downloads nothing else.
 
 **No configuration file.** The git root is the workspace root. Libraries go in `libs/`, applications go in `apps/`. The dependency graph comes from Gemfiles. The conventions are the configuration.
 
