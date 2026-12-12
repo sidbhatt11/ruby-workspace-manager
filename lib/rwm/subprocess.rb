@@ -41,6 +41,12 @@ module Rwm
         @stopped
       end
 
+      # Whether rwm has a controlling terminal, which decides whether its
+      # children (and tasks, TaskRunner) lead process groups of their own.
+      def terminal?
+        @terminal
+      end
+
       # Like Open3.capture3: [stdout, stderr, status]. Process.spawn rather
       # than Open3.popen3, whose block waits for the child on the way out, so
       # an interrupt would wait on a child that ignores SIGTERM.

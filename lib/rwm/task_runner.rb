@@ -17,8 +17,9 @@ module Rwm
     # How long tasks get to exit after SIGTERM before they are killed.
     KILL_AFTER = 2
 
-    # Each task runs in its own process group, so signals from the terminal
-    # reach rwm alone; these stop the run, and rwm stops the tasks itself.
+    # These stop the run, and rwm stops the tasks itself: needed when the signal
+    # reaches rwm alone, which a terminal's signals do when tasks lead groups
+    # of their own (no terminal), and which CI cancellations always do.
     STOP_SIGNALS = %w[INT TERM HUP QUIT].freeze
 
     attr_reader :results
@@ -32,8 +33,16 @@ module Rwm
       @concurrency = concurrency
       @results = []
       @mutex = Mutex.new
-      # package name => pid of its task, which leads its own process group
+      # package name => pid of its task
       @children = {}
+      # Without a controlling terminal (CI) each task leads a process group of
+      # its own, and stopping it signals the group, so what it started stops
+      # too. With one, tasks stay in rwm's group: a process outside the
+      # terminal's foreground group is stopped when it reads the terminal (an
+      # ssh passphrase, a password), and the terminal's own signals (Ctrl+C,
+      # Ctrl+Z, a hang-up) reach the whole group anyway; a signal sent to rwm
+      # alone then reaches each task, not what it started.
+      @grouped = !Subprocess.terminal?
       # every process group sent SIGTERM during a stop, killed after KILL_AFTER
       @signalled = []
     end
@@ -219,20 +228,25 @@ module Rwm
     end
 
     def kill_groups(groups, signal)
-      groups.each do |pgid|
-        Process.kill(signal, -pgid)
+      groups.each do |pid|
+        Process.kill(signal, target(pid))
       rescue Errno::ESRCH, Errno::EPERM
         nil
       end
     end
 
     def groups_gone?(groups)
-      groups.none? do |pgid|
-        Process.kill(0, -pgid)
+      groups.none? do |pid|
+        Process.kill(0, target(pid))
         true
       rescue Errno::ESRCH, Errno::EPERM
         false
       end
+    end
+
+    # A task's group when it leads one, else the task itself.
+    def target(pid)
+      @grouped ? -pid : pid
     end
 
     def ready?(pkg, run_set, completed)
@@ -248,9 +262,9 @@ module Rwm
     # prefixed with the package name, and keeps it for the result. Output is
     # handled as bytes, so text in any encoding passes through untouched.
     #
-    # The task leads its own process group. It is reaped only after its output
-    # closes: until then it stays a zombie at worst, which keeps its pid, and so
-    # the group id rwm signals, from being reused by an unrelated process.
+    # It is reaped only after its output closes: until then it stays a zombie at
+    # worst, which keeps its pid, and so the group id rwm signals when it leads
+    # one, from being reused by an unrelated process.
     def run_single(pkg, &command_proc)
       cmd = command_proc.call(pkg)
       prefix = "[#{pkg.name}] ".b
@@ -260,7 +274,7 @@ module Rwm
 
       out_read, out_write = IO.pipe
       err_read, err_write = IO.pipe
-      pid = Process.spawn(Rwm.bundle_env(pkg.path), *cmd, chdir: pkg.path, pgroup: true,
+      pid = Process.spawn(Rwm.bundle_env(pkg.path), *cmd, chdir: pkg.path, pgroup: @grouped,
                           in: File::NULL, out: out_write, err: err_write)
       out_write.close
       err_write.close

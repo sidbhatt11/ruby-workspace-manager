@@ -223,6 +223,40 @@ RSpec.describe "Running task processes" do
     end
   end
 
+  # A process outside the terminal's foreground group is stopped when it reads
+  # the terminal, so with a terminal tasks stay in rwm's group and can prompt;
+  # without one (CI) each leads its own group, so stopping it stops what it
+  # started (#63).
+  describe "the task's process group" do
+    def task_groups(terminal:)
+      allow(Rwm::Subprocess).to receive(:terminal?).and_return(terminal)
+      Dir.mktmpdir do |dir|
+        create_fixture_workspace(dir, packages: { auth: { type: :lib } })
+        workspace = Rwm::Workspace.find(dir)
+        runner = Rwm::TaskRunner.new(Rwm::DependencyGraph.build(workspace), packages: workspace.packages, buffered: true)
+        $stdout = StringIO.new
+        begin
+          runner.run_command { |_pkg| ["ruby", "-e", "print Process.pid, ' ', Process.getpgrp"] }
+        ensure
+          $stdout = STDOUT
+        end
+        runner.results.first.output.delete_prefix("[auth] ").split.map(&:to_i)
+      end
+    end
+
+    it "keeps tasks in rwm's group when rwm has a terminal, so they can prompt on it" do
+      _, pgrp = task_groups(terminal: true)
+
+      expect(pgrp).to eq(Process.getpgrp)
+    end
+
+    it "gives each task a group of its own when rwm has no terminal" do
+      pid, pgrp = task_groups(terminal: false)
+
+      expect(pgrp).to eq(pid)
+    end
+  end
+
   describe "process tracking" do
     it "keeps a finished task's pid reserved while something it started still holds its output" do
       Dir.mktmpdir do |dir|
