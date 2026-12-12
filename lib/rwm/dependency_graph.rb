@@ -289,6 +289,9 @@ module Rwm
       Tempfile.create([File.basename(path), ".tmp"], File.dirname(path)) do |tmp|
         tmp.write(content)
         tmp.close
+        # Tempfile creates 0600; keep the mode a plain write would give, so a CI
+        # step running as another user can still read the cache.
+        File.chmod(0o666 & ~File.umask, tmp.path)
         File.rename(tmp.path, path)
       end
     end

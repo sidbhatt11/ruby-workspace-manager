@@ -542,6 +542,17 @@ RSpec.describe Rwm::DependencyGraph do
       end
     end
 
+    it "writes graph.json with the usual permissions for new files" do
+      Dir.mktmpdir do |dir|
+        create_fixture_workspace(dir, packages: { auth: { type: :lib } })
+        workspace = Rwm::Workspace.find(dir)
+
+        described_class.build(workspace).save(workspace.graph_path, dir)
+
+        expect(File.stat(workspace.graph_path).mode & 0o777).to eq(0o666 & ~File.umask)
+      end
+    end
+
     it "leaves no temporary files behind after saving" do
       Dir.mktmpdir do |dir|
         create_fixture_workspace(dir, packages: { auth: { type: :lib } })
