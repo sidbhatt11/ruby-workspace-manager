@@ -71,7 +71,6 @@ module Rwm
       code.zero? ? 1 : code
     rescue Interrupt
       # A signal after the command finished but before the traps are restored.
-      Subprocess.finish_stopping
       130
     ensure
       previous_traps&.each { |signal, handler| Signal.trap(signal, handler || "DEFAULT") }
@@ -79,8 +78,8 @@ module Rwm
       $stderr = err if err
     end
 
-    # Signals that stop the command. Each stops the children rwm started
-    # outside a task run and raises Interrupt, which exits 130; a task run
+    # Signals that stop the command. Each sends SIGTERM to the children rwm
+    # started outside a task run and raises Interrupt, which exits 130; a task run
     # installs its own handling for the length of the run. A signal that was
     # ignored when rwm started (nohup) stays ignored.
     STOP_SIGNALS = %w[INT TERM HUP QUIT].freeze
@@ -130,7 +129,6 @@ module Rwm
       command_class = const_name.split("::").reduce(Rwm) { |mod, name| mod.const_get(name) }
       command_class.new(@argv).run
     rescue Interrupt
-      Subprocess.finish_stopping
       $stderr.puts "\nInterrupted."
       130
     rescue Rwm::Error => e

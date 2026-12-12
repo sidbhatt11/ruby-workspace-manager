@@ -50,7 +50,14 @@ RSpec.describe Rwm::Subprocess do
     expect([out, err, status.success?]).to eq(["", "", false])
   end
 
-  it "stops the child of a capture interrupted while it waits" do
+  # The child exits on SIGTERM and is reaped by whoever waits on it next.
+  def gone?(pid)
+    Process.waitpid(pid, Process::WNOHANG) ? true : !alive?(pid)
+  rescue Errno::ECHILD
+    !alive?(pid)
+  end
+
+  it "sends SIGTERM to the child of a capture interrupted while it waits" do
     Dir.mktmpdir do |dir|
       pid_file = File.join(dir, "child.pid")
       worker = Thread.new do
@@ -63,28 +70,20 @@ RSpec.describe Rwm::Subprocess do
 
       worker.raise(Interrupt)
       worker.join
-      described_class.finish_stopping
 
-      expect(alive?(child)).to be false
+      Timeout.timeout(5) { sleep 0.05 until gone?(child) }
     end
   end
 
-  it "stops a running child after an interrupt, killing it when it ignores SIGTERM" do
+  it "sends SIGTERM to every running child when rwm is interrupted, and raises only once" do
     Dir.mktmpdir do |dir|
       pid_file = File.join(dir, "child.pid")
-      script = %(trap("TERM") {}; File.write(#{pid_file.inspect}, Process.pid.to_s); sleep 30)
-      worker = Thread.new { described_class.capture3("ruby", "-e", script) }
+      worker = Thread.new { described_class.capture3("ruby", "-e", %(File.write(#{pid_file.inspect}, Process.pid.to_s); sleep 30)) }
       Timeout.timeout(20) { sleep 0.05 until File.exist?(pid_file) && !File.read(pid_file).empty? }
-      child = File.read(pid_file).to_i
 
-      described_class.terminate_all
-      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-      described_class.finish_stopping
-      elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
-
-      Timeout.timeout(5) { worker.join }
-      expect(alive?(child)).to be false
-      expect(elapsed).to be >= described_class::KILL_AFTER - 0.5
+      expect([described_class.terminate_all, described_class.terminate_all]).to eq([true, false])
+      _, _, status = Timeout.timeout(5) { worker.value }
+      expect(status.termsig).to eq(Signal.list["TERM"])
     end
   end
 end

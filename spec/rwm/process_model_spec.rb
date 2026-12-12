@@ -167,9 +167,9 @@ RSpec.describe "Running task processes" do
       File.join(dir, "libs", "auth", "probe.pid")
     end
 
-    it "exits 130 when signalled twice, killing a probe that ignores SIGTERM" do
+    it "exits 130 without a backtrace when signalled twice" do
       Dir.mktmpdir do |dir|
-        rakefile = %(trap("TERM") {}\nFile.write(File.join(__dir__, "probe.pid"), Process.pid.to_s)\nsleep 30\ntask(:ping) { }\n)
+        rakefile = %(File.write(File.join(__dir__, "probe.pid"), Process.pid.to_s)\nsleep 30\ntask(:ping) { }\n)
         create_fixture_workspace(dir, packages: { auth: { type: :lib, rakefile_content: rakefile } })
         pid_file = File.join(dir, "libs", "auth", "probe.pid")
         log = File.join(dir, "rwm.log")
