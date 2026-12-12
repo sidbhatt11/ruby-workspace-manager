@@ -43,6 +43,33 @@ RSpec.describe "Running task processes" do
     end
   end
 
+  describe "when output cannot be written (a closed terminal, a closed pipe)" do
+    it "keeps starting tasks, reading their output and keeping it" do
+      Dir.mktmpdir do |dir|
+        create_fixture_workspace(dir, packages: { auth: { type: :lib }, billing: { type: :lib } })
+        workspace = Rwm::Workspace.find(dir)
+        graph = Rwm::DependencyGraph.build(workspace)
+        runner = Rwm::TaskRunner.new(graph, packages: workspace.packages, concurrency: 1)
+        # rwm's stdout on a pipe is buffered, so a write error can surface
+        # later, in the flush Process.spawn does before it forks.
+        reader, writer = IO.pipe
+        reader.close
+        writer.sync = false
+
+        $stdout = writer
+        begin
+          runner.run_command { |_pkg| ["ruby", "-e", "3.times { |i| puts \"line \#{i}\" }"] }
+        ensure
+          $stdout = STDOUT
+          writer.close rescue nil
+        end
+
+        expect(runner.results.map(&:status)).to eq(%i[passed passed]), runner.results.map(&:output).join("\n")
+        expect(runner.results.map(&:output)).to all(include("line 2"))
+      end
+    end
+  end
+
   describe "process tracking" do
     it "keeps a finished task's pid reserved while something it started still holds its output" do
       Dir.mktmpdir do |dir|
@@ -88,12 +115,12 @@ RSpec.describe "Running task processes" do
       File.join(dir, "libs", "auth", "child.pid")
     end
 
-    def start_rwm(dir)
+    def start_rwm(dir, ignoring: nil)
       log = File.join(dir, "rwm.log")
-      pid = Bundler.with_unbundled_env do
-        Process.spawn(RbConfig.ruby, "-I", BinHelper::LIB, BinHelper::BIN, "ping", "--no-cache",
-                      chdir: dir, out: log, err: log)
-      end
+      command = [RbConfig.ruby, "-I", BinHelper::LIB, BinHelper::BIN, "ping", "--no-cache"]
+      # exec keeps an ignored disposition, the way nohup hands it to rwm.
+      command = [RbConfig.ruby, "-e", "trap(#{ignoring.inspect}, 'IGNORE'); exec(*ARGV)", *command] if ignoring
+      pid = Bundler.with_unbundled_env { Process.spawn(*command, chdir: dir, out: log, err: log) }
       [pid, log]
     end
 
@@ -160,6 +187,50 @@ RSpec.describe "Running task processes" do
           Process.kill("INT", rwm_pid) if alive?(rwm_pid)
           Timeout.timeout(10) { Process.wait(rwm_pid) } if alive?(rwm_pid)
           Process.kill("KILL", child_pid) if child_pid && alive?(child_pid)
+        end
+      end
+    end
+
+    it "keeps running through SIGHUP when it was started with SIGHUP ignored (nohup)" do
+      Dir.mktmpdir do |dir|
+        pid_file = workspace_with_child(dir, %w[sleep 30])
+        rwm_pid, log = start_rwm(dir, ignoring: "HUP")
+        child_pid = nil
+        begin
+          wait_until(30) { File.exist?(pid_file) && !File.read(pid_file).empty? }
+          child_pid = File.read(pid_file).to_i
+
+          Process.kill("HUP", rwm_pid)
+          sleep 1
+
+          expect(alive?(rwm_pid)).to be(true), File.read(log)
+          expect(alive?(child_pid)).to be true
+        ensure
+          Process.kill("INT", rwm_pid) if alive?(rwm_pid)
+          Timeout.timeout(10) { Process.wait(rwm_pid) }
+          Process.kill("KILL", child_pid) if child_pid && alive?(child_pid)
+        end
+      end
+    end
+
+    it "returns well before the grace period when every task exits on SIGTERM" do
+      Dir.mktmpdir do |dir|
+        pid_file = workspace_with_child(dir, %w[sleep 30])
+        rwm_pid, log = start_rwm(dir)
+        begin
+          wait_until(30) { File.exist?(pid_file) && !File.read(pid_file).empty? }
+
+          started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+          Process.kill("INT", rwm_pid)
+          Timeout.timeout(10) { Process.wait(rwm_pid) }
+          elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+
+          expect(elapsed).to be < Rwm::TaskRunner::KILL_AFTER - 0.5, "took #{elapsed.round(2)}s\n#{File.read(log)}"
+        ensure
+          if alive?(rwm_pid)
+            Process.kill("KILL", rwm_pid)
+            Process.wait(rwm_pid)
+          end
         end
       end
     end

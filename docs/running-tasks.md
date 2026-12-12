@@ -51,6 +51,8 @@ Ctrl+C, Ctrl+\\, closing the terminal, or SIGTERM sent to the `rwm` process (as 
 
 Ctrl+Z pauses the running tasks along with RWM, and `fg` (or SIGCONT) resumes them together.
 
+A signal that was ignored when RWM started stays ignored, so `nohup rwm run spec &` keeps running after you log out.
+
 Each task runs in its own process group, so signals from the terminal reach RWM, which passes them on; it does not depend on the signal reaching each task directly.
 
 ## Failure handling

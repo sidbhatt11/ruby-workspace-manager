@@ -133,6 +133,24 @@ RSpec.describe Rwm::CLI do
     end
   end
 
+  describe "when the terminal is gone" do
+    it "still exits 130 on an interrupt when the message cannot be written" do
+      broken = Object.new
+      def broken.puts(*) = raise(Errno::EIO)
+      def broken.write(*) = raise(Errno::EIO)
+      allow_any_instance_of(described_class).to receive(:parse_global_flags) { raise Interrupt }
+
+      $stderr = broken
+      begin
+        code = described_class.run(["list"])
+      ensure
+        $stderr = STDERR
+      end
+
+      expect(code).to eq(130)
+    end
+  end
+
   describe "bin/rwm process exit codes" do
     def run_rwm(*args, chdir: Dir.pwd)
       run_bin_rwm(*args, dir: chdir)

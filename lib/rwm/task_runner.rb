@@ -89,13 +89,24 @@ module Rwm
         signal_children("TERM")
       end
       # Ctrl+Z: pause the tasks, then pause rwm itself; resume them together.
+      # A task registered while suspended is stopped on registration.
       suspend = proc do
+        @suspended = true
         signal_children("STOP")
         Process.kill("STOP", Process.pid)
       end
-      resume = proc { signal_children("CONT") }
-      previous_traps = STOP_SIGNALS.to_h { |sig| [sig, Signal.trap(sig, interrupt)] }
-      previous_traps["TSTP"] = Signal.trap("TSTP", suspend)
+      resume = proc do
+        @suspended = false
+        signal_children("CONT")
+      end
+      previous_traps = {}
+      # Unbuffered, so lines reach a pipe (a CI log) as they arrive, and a failed
+      # write leaves nothing behind for the flush Process.spawn does before it
+      # forks, which would fail every later task.
+      previous_sync = $stdout.sync
+      $stdout.sync = true
+      STOP_SIGNALS.each { |sig| previous_traps[sig] = trap_unless_ignored(sig, interrupt) }
+      previous_traps["TSTP"] = trap_unless_ignored("TSTP", suspend)
       previous_traps["CONT"] = Signal.trap("CONT", resume)
 
       done = false
@@ -175,18 +186,32 @@ module Rwm
       @results
     ensure
       previous_traps&.each { |sig, handler| Signal.trap(sig, handler || "DEFAULT") }
+      $stdout.sync = previous_sync unless previous_sync.nil?
     end
 
-    # Gives stopped tasks KILL_AFTER seconds, then kills every process group
-    # that was sent SIGTERM. A group's processes can outlive its worker thread
-    # (a helper that ignores SIGTERM and closed the task's output), so the kill
-    # does not depend on the threads. A group already gone gets ESRCH; one gone
-    # and replaced by a new group under the same id within the window would be
-    # hit, which needs a process id to be reused within KILL_AFTER seconds.
+    # A signal that was ignored when rwm started (nohup ignores SIGHUP; a
+    # background job in a non-interactive shell ignores SIGINT) stays ignored.
+    def trap_unless_ignored(signal, handler)
+      previous = Signal.trap(signal, handler)
+      Signal.trap(signal, "IGNORE") if previous == "IGNORE"
+      previous
+    end
+
+    # Waits up to KILL_AFTER seconds for stopped tasks, returning as soon as
+    # their threads have finished and their process groups are empty, then
+    # kills every group sent SIGTERM that still has a process in it. A group's
+    # processes can outlive its worker thread (a helper that ignores SIGTERM
+    # and closed the task's output), so this does not go by the threads. A
+    # group gone and replaced under the same id by a new group within the
+    # window would be hit, which needs a process id reused within KILL_AFTER.
     def stop_children(threads)
       deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + KILL_AFTER
-      threads.each { |t| t.join([deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC), 0].max) }
-      sleep([deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC), 0].max) unless groups_gone?(@signalled)
+      until threads.none?(&:alive?) && groups_gone?(@signalled)
+        break if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+
+        sleep 0.05
+      end
+      return if threads.none?(&:alive?) && groups_gone?(@signalled)
 
       kill_groups(@signalled, "KILL")
       threads.each { |t| t.join(KILL_AFTER) }
@@ -246,6 +271,7 @@ module Rwm
       err_write.close
       @children[pkg.name] = pid
       signal_children("TERM") if @interrupted
+      kill_groups([pid], "STOP") if @suspended
 
       readers = [out_read, err_read].map { |io| Thread.new { pump(io, prefix, output) } }
       readers.each(&:join)
@@ -263,9 +289,17 @@ module Rwm
     ensure
       @children.delete(pkg.name)
       [out_read, out_write, err_read, err_write].each { |io| io.close if io && !io.closed? }
-      Process.detach(pid) if pid && status.nil?
+      if pid && status.nil?
+        # Something went wrong before the task was reaped. It may still be
+        # running, and rwm is about to forget it, so stop it first.
+        kill_groups([pid], "TERM")
+        Process.detach(pid)
+      end
     end
 
+    # Keeps draining the task's output even when rwm's own output fails (a
+    # closed terminal raises EIO, a closed pipe EPIPE), so the task is never
+    # blocked writing and its output is still kept for the result.
     def pump(io, prefix, output)
       io.binmode
       io.each_line do |line|
@@ -273,11 +307,19 @@ module Rwm
         text << "\n" unless text.end_with?("\n")
         @mutex.synchronize do
           output << text
-          $stdout.print(text) unless @buffered
+          write_output(text) unless @buffered
         end
       end
     rescue IOError
       nil
+    end
+
+    def write_output(text)
+      return if @output_broken
+
+      $stdout.print(text)
+    rescue SystemCallError, IOError
+      @output_broken = true
     end
 
     def print_buffered_output(name, output, success)
@@ -287,6 +329,8 @@ module Rwm
         stream.print(output) unless output.empty?
         stream.puts
       end
+    rescue SystemCallError, IOError
+      nil
     end
   end
 end

@@ -56,7 +56,13 @@ module Rwm
       command_class = const_name.split("::").reduce(Rwm) { |mod, name| mod.const_get(name) }
       command_class.new(@argv).run
     rescue Interrupt
-      $stderr.puts "\nInterrupted."
+      # The terminal may be gone (that is how SIGHUP arrives); the exit code
+      # still has to be 130.
+      begin
+        $stderr.puts "\nInterrupted."
+      rescue SystemCallError, IOError
+        nil
+      end
       130
     rescue Rwm::Error => e
       $stderr.puts "Error: #{e.message}"
