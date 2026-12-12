@@ -46,7 +46,8 @@ _rwm() {
     local i word
     for ((i = 0; i < ${#COMP_WORDS[@]}; i++)); do
       word="${COMP_WORDS[i]}"
-      if (( ${#words[@]} > 0 )) && [[ "$word" == "=" || "$word" == ":" || "${words[${#words[@]}-1]}" == *[=:] ]]; then
+      # Never onto the command word (rwm) itself.
+      if (( ${#words[@]} > 1 )) && [[ "$word" == "=" || "$word" == ":" || "${words[${#words[@]}-1]}" == *[=:] ]]; then
         words[${#words[@]}-1]+="$word"
       else
         words+=("$word")
