@@ -43,8 +43,9 @@ module Rwm
     # Installs Overcommit's git hooks if they are not installed yet, then adds
     # rwm's hooks to .overcommit.yml; signing is left to the user
     # (SIGN_COMMANDS). overcommit --install approves the configuration as it
-    # stands, so it runs only once, and before rwm edits the file: it never
-    # approves rwm's change, or a teammate's on a later bootstrap. Returns true
+    # stands, so it runs only when the hooks are missing or replaced, and before
+    # rwm edits the file: it never approves rwm's change, nor a teammate's on a
+    # later bootstrap unless something keeps replacing the hooks. Returns true
     # if Overcommit's hooks are installed.
     def setup
       @changed_config = false
