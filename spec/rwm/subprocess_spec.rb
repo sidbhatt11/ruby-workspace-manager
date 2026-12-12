@@ -22,10 +22,24 @@ RSpec.describe Rwm::Subprocess do
 
   # A child outside the terminal's foreground group is stopped when it reads
   # the terminal (an ssh passphrase prompt during bundle install).
-  it "keeps the child in rwm's process group" do
+  it "keeps the child in rwm's process group when rwm has a terminal" do
+    allow(described_class).to receive(:controlling_terminal?).and_return(true)
+    described_class.reset
+
     out, = described_class.capture3("ruby", "-e", "print Process.getpgrp")
 
     expect(out.to_i).to eq(Process.getpgrp)
+  end
+
+  # Without one (CI), signalling the group stops whatever the child started.
+  it "gives the child a process group of its own when rwm has no terminal" do
+    allow(described_class).to receive(:controlling_terminal?).and_return(false)
+    described_class.reset
+
+    out, = described_class.capture3("ruby", "-e", "print [Process.pid, Process.getpgrp].join(' ')")
+
+    pid, pgrp = out.split.map(&:to_i)
+    expect(pgrp).to eq(pid)
   end
 
   it "starts nothing once rwm is stopping" do
