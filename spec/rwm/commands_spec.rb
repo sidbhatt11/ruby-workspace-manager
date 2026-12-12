@@ -289,29 +289,29 @@ RSpec.describe "Commands" do
       end
 
       it "finds git's name for the first package of its kind, before apps/ or libs/ exists" do
-      with_workspace do |dir|
-        system("git", "-C", dir, "config", "user.name", "Grace Hopper")
-        FileUtils.rm_rf(File.join(dir, "apps"))
+        with_workspace do |dir|
+          system("git", "-C", dir, "config", "user.name", "Grace Hopper")
+          FileUtils.rm_rf(File.join(dir, "apps"))
 
-        expect(scaffold_gemspec("app", "first").authors).to eq(["Grace Hopper"])
+          expect(scaffold_gemspec("app", "first").authors).to eq(["Grace Hopper"])
+        end
       end
-    end
 
-    it "falls back to the placeholder when git's name is not valid UTF-8, and leaves no half-built package" do
-      with_workspace do |dir|
-        system("git", "-C", dir, "config", "user.name", "Jos\xE9".b)
+      it "falls back to the placeholder when git's name is not valid UTF-8, and leaves no half-built package" do
+        with_workspace do |dir|
+          system("git", "-C", dir, "config", "user.name", "Jos\xE9".b)
 
-        expect(scaffold_gemspec("lib", "latin").authors).to eq(["Your name"])
+          expect(scaffold_gemspec("lib", "latin").authors).to eq(["Your name"])
+        end
       end
-    end
 
-    it "falls back to a placeholder RubyGems accepts when git knows no author" do
+      it "falls back to a placeholder RubyGems accepts when git knows no author" do
         with_workspace do
           env = { "GIT_CONFIG_GLOBAL" => File::NULL, "GIT_CONFIG_NOSYSTEM" => "1" }
           saved = env.keys.to_h { |key| [key, ENV.fetch(key, nil)] }
           env.each { |key, value| ENV[key] = value }
-          begin
-            spec = scaffold_gemspec("lib", "anonymous")
+          spec = begin
+            scaffold_gemspec("lib", "anonymous")
           ensure
             saved.each { |key, value| ENV[key] = value }
           end
