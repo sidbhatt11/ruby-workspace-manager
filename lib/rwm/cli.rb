@@ -88,7 +88,7 @@ module Rwm
     def self.trap_stop_signals
       # Raises once: a second signal while rwm is stopping is ignored, so the
       # stop runs to its end.
-      handler = proc { raise Interrupt if Subprocess.stop }
+      handler = proc { raise Interrupt if Subprocess.stop && Subprocess.interrupt_now? }
       STOP_SIGNALS.to_h do |signal|
         previous = Signal.trap(signal, handler)
         Signal.trap(signal, "IGNORE") if previous == "IGNORE"

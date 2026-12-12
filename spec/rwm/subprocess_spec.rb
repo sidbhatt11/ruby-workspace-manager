@@ -96,6 +96,51 @@ RSpec.describe Rwm::Subprocess do
     end
   end
 
+  it "lets the interrupt through join_workers, joining every worker, when one already failed" do
+    failed = Thread.new { raise "boom" }
+    failed.report_on_exception = false
+    sleeper = Thread.new { sleep 30 }
+    joiner = Thread.new do
+      described_class.join_workers([sleeper, failed])
+    rescue Interrupt
+      :interrupted
+    rescue StandardError => e
+      e.message
+    end
+    sleep 0.2
+
+    joiner.raise(Interrupt)
+
+    expect(joiner.value).to eq(:interrupted)
+    expect(sleeper.alive?).to be false
+  end
+
+  # The CLI trap runs on the main thread, and Thread.handle_interrupt does not
+  # hold back trap code: an Interrupt raised while Process.spawn has created
+  # the child but not returned its pid would leave the child unknown.
+  it "stops a child created on the main thread just as an interrupt arrives" do
+    Dir.mktmpdir do |dir|
+      pid_file = File.join(dir, "child.pid")
+      previous = Signal.trap("INT") { raise Interrupt if described_class.stop && described_class.interrupt_now? }
+      allow(Process).to receive(:spawn).and_wrap_original do |spawn, *args, **opts|
+        pid = spawn.call(*args, **opts)
+        Process.kill("INT", Process.pid) # the child exists; its pid is not returned yet
+        sleep 0.5
+        pid
+      end
+      begin
+        expect { described_class.capture3("ruby", "-e", %(File.write(#{pid_file.inspect}, Process.pid.to_s); sleep 30)) }
+          .to raise_error(Interrupt)
+      ensure
+        Signal.trap("INT", previous)
+      end
+
+      Timeout.timeout(20) { sleep 0.05 until File.exist?(pid_file) && !File.read(pid_file).empty? }
+      child = File.read(pid_file).to_i
+      Timeout.timeout(5) { sleep 0.05 until gone?(child) }
+    end
+  end
+
   it "marks rwm as stopping, reporting the first time only" do
     expect([described_class.stop, described_class.stop]).to eq([true, false])
     expect(described_class.stopping?).to be true

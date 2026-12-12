@@ -21,8 +21,9 @@ module Rwm
   # the way out (join_workers). That thread is the only one that reaps the
   # child, and it checks before signalling, so the pid, and the group it leads,
   # cannot belong to anyone else yet. There is no SIGKILL afterwards: a child
-  # that ignores SIGTERM keeps running. Task runs have their own handling
-  # (TaskRunner).
+  # that ignores SIGTERM keeps running, and so, rarely, does one started just
+  # before the stop, as Ruby itself (bundle, rake) can miss a SIGTERM in its
+  # first milliseconds. Task runs have their own handling (TaskRunner).
   module Subprocess
     # What capture3 returns, without starting anything, once rwm is stopping.
     STOPPED = Struct.new(:exitstatus) { def success? = false }.new(nil)
@@ -31,6 +32,8 @@ module Rwm
       # A clean slate for a command (several run in one process under test).
       def reset
         @stopped = false
+        @main_spawning = false
+        @interrupt_pending = false
         @terminal = controlling_terminal?
       end
 
@@ -45,14 +48,28 @@ module Rwm
         return ["", "", STOPPED] if @stopped
 
         out_read = out_write = err_read = err_write = pid = status = nil
+        signalled = false
         group = !@terminal
         out_read, out_write = IO.pipe
         err_read, err_write = IO.pipe
-        # Stored before the thread can be interrupted, so the ensure knows it.
-        Thread.handle_interrupt(Object => :never) do
+        # On the main thread the trap holds back its Interrupt until the pid is
+        # stored (interrupt_now?); Thread.handle_interrupt does not hold back
+        # trap code, so the child would otherwise be left unknown.
+        main = Thread.current == Thread.main
+        @main_spawning = true if main
+        begin
           pid = Process.spawn(*cmd, **opts, pgroup: group, in: File::NULL, out: out_write, err: err_write)
+        ensure
+          @main_spawning = false if main
         end
-        terminate(pid, group) if @stopped # a stop that began while it was being started
+        if main && @interrupt_pending
+          @interrupt_pending = false
+          raise Interrupt # the ensure stops the child
+        end
+        if @stopped # a stop that began while it was being started, on a worker
+          terminate(pid, group)
+          signalled = true
+        end
         out_write.close
         err_write.close
         out = Thread.new { read_all(out_read) }
@@ -63,7 +80,7 @@ module Rwm
       ensure
         # Left unreaped (an interrupt, or the thread killed as rwm exits):
         # stop it, unless it turns out to have exited after all.
-        terminate(pid, group) if pid && status.nil? && unreaped?(pid)
+        terminate(pid, group) if pid && status.nil? && !signalled && unreaped?(pid)
         [out_read, out_write, err_read, err_write].each { |io| io.close if io && !io.closed? }
       end
 
@@ -73,7 +90,12 @@ module Rwm
       def join_workers(threads)
         threads.each(&:join)
       ensure
-        threads.each(&:kill).each(&:join)
+        threads.each(&:kill)
+        threads.each do |thread|
+          thread.join
+        rescue Exception # rubocop:disable Lint/RescueException
+          nil # a worker's own error; whatever is unwinding the caller goes on
+        end
       end
 
       # From a signal trap: marks rwm as stopping. True the first time, so the
@@ -82,6 +104,16 @@ module Rwm
         first = !@stopped
         @stopped = true
         first
+      end
+
+      # From the trap, after stop: whether to raise Interrupt now. Not while
+      # the main thread is creating a child and storing its pid; capture3
+      # raises it there once the pid is stored.
+      def interrupt_now?
+        return true unless @main_spawning
+
+        @interrupt_pending = true
+        false
       end
 
       private
