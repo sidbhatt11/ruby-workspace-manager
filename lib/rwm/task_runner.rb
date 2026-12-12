@@ -39,6 +39,29 @@ module Rwm
       cycles = @graph.subgraph(package_names).cycles
       raise CycleError, cycles unless cycles.empty?
 
+      schedule(package_names, &command_proc)
+    end
+
+    # Run a rake task in each package
+    def run_task(task)
+      run_command do |pkg|
+        ["bundle", "exec", "rake", task]
+      end
+    end
+
+    def success?
+      @results.none? { |r| r.failed? || r.errored? }
+    end
+
+    def failed_results
+      @results.select { |r| r.failed? || r.errored? }
+    end
+
+    private
+
+    # Owns the INT trap and restores it on the way out, so nothing that raises
+    # before the trap is installed can reset the caller's handler.
+    def schedule(package_names, &command_proc)
       pending = @packages.dup
       completed = Set.new
       skipped = Set.new
@@ -130,23 +153,6 @@ module Rwm
     ensure
       Signal.trap("INT", previous_trap || "DEFAULT")
     end
-
-    # Run a rake task in each package
-    def run_task(task)
-      run_command do |pkg|
-        ["bundle", "exec", "rake", task]
-      end
-    end
-
-    def success?
-      @results.none? { |r| r.failed? || r.errored? }
-    end
-
-    def failed_results
-      @results.select { |r| r.failed? || r.errored? }
-    end
-
-    private
 
     def ready?(pkg, run_set, completed)
       @graph.dependencies(pkg.name).each do |dep|

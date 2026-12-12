@@ -331,6 +331,23 @@ RSpec.describe Rwm::TaskRunner do
       end
     end
 
+    it "leaves the caller's interrupt handler in place when it refuses a cycle" do
+      graph, packages = build_graph_with_packages(
+        a: { path: Dir.tmpdir, deps: [:b] },
+        b: { path: Dir.tmpdir, deps: [:a] }
+      )
+      runner = described_class.new(graph, packages: packages.values)
+      handler = proc {}
+      previous = Signal.trap("INT", handler)
+
+      begin
+        expect { runner.run_command { |_pkg| ["true"] } }.to raise_error(Rwm::CycleError)
+        expect(Signal.trap("INT", handler)).to equal(handler)
+      ensure
+        Signal.trap("INT", previous)
+      end
+    end
+
     it "runs packages whose dependencies form a cycle outside the run set" do
       Dir.mktmpdir do |dir|
         graph, packages = build_graph_with_packages(
