@@ -12,6 +12,12 @@ RSpec.describe "rwm exit codes" do
     [status.exitstatus, err]
   end
 
+  # On a wrong code the failure shows what rwm printed, so CI logs say why.
+  def expect_exit(expected, *args, dir:)
+    code, err = rwm(*args, dir: dir)
+    expect(code).to eq(expected), "rwm #{args.join(" ")} exited #{code}, expected #{expected}. stderr:\n#{err}"
+  end
+
   def workspace(dir, packages)
     create_fixture_workspace(dir, packages: packages)
     dir
@@ -21,58 +27,58 @@ RSpec.describe "rwm exit codes" do
 
   it "is 0 on success" do
     Dir.mktmpdir do |dir|
-      expect(rwm("list", dir: workspace(dir, auth: { type: :lib })).first).to eq(0)
+      expect_exit(0, "list", dir: workspace(dir, auth: { type: :lib }))
     end
   end
 
   it "is 1 when a task fails" do
     Dir.mktmpdir do |dir|
       ws = workspace(dir, auth: { type: :lib, rakefile_content: "task :ping do\n  exit 1\nend\n" })
-      expect(rwm("ping", "--no-cache", dir: ws).first).to eq(1)
+      expect_exit(1, "ping", "--no-cache", dir: ws)
     end
   end
 
   it "is 2 for a usage error" do
     Dir.mktmpdir do |dir|
       ws = workspace(dir, auth: { type: :lib })
-      expect(rwm("run", dir: ws).first).to eq(2)
-      expect(rwm("run", "ping", "--concurrency", "0", dir: ws).first).to eq(2)
-      expect(rwm("run", "ping", "--no-such-flag", dir: ws).first).to eq(2)
-      expect(rwm("info", dir: ws).first).to eq(2)
-      expect(rwm("new", "widget", "x", dir: ws).first).to eq(2)
-      expect(rwm("cache", dir: ws).first).to eq(2)
+      expect_exit(2, "run", dir: ws)
+      expect_exit(2, "run", "ping", "--concurrency", "0", dir: ws)
+      expect_exit(2, "run", "ping", "--no-such-flag", dir: ws)
+      expect_exit(2, "info", dir: ws)
+      expect_exit(2, "new", "widget", "x", dir: ws)
+      expect_exit(2, "cache", dir: ws)
     end
   end
 
   it "is 3 for a dependency cycle" do
     Dir.mktmpdir do |dir|
       ws = workspace(dir, a: ping.merge(type: :lib, deps: [:b]), b: ping.merge(type: :lib, deps: [:a]))
-      expect(rwm("ping", "--no-cache", dir: ws).first).to eq(3)
+      expect_exit(3, "ping", "--no-cache", dir: ws)
     end
   end
 
   it "is 4 when a named package does not exist" do
     Dir.mktmpdir do |dir|
-      expect(rwm("info", "nope", dir: workspace(dir, auth: { type: :lib })).first).to eq(4)
+      expect_exit(4, "info", "nope", dir: workspace(dir, auth: { type: :lib }))
     end
   end
 
   it "is 5 for a convention violation" do
     Dir.mktmpdir do |dir|
       ws = workspace(dir, api: { type: :app }, web: { type: :app, deps: [:api] })
-      expect(rwm("check", dir: ws).first).to eq(5)
+      expect_exit(5, "check", dir: ws)
     end
   end
 
   it "is 6 for a base ref that cannot be used" do
     Dir.mktmpdir do |dir|
-      expect(rwm("affected", "--base", "nope", dir: workspace(dir, auth: { type: :lib })).first).to eq(6)
+      expect_exit(6, "affected", "--base", "nope", dir: workspace(dir, auth: { type: :lib }))
     end
   end
 
   it "is 7 when no package defines the task" do
     Dir.mktmpdir do |dir|
-      expect(rwm("specc", "--no-cache", dir: workspace(dir, auth: { type: :lib })).first).to eq(7)
+      expect_exit(7, "specc", "--no-cache", dir: workspace(dir, auth: { type: :lib }))
     end
   end
 
