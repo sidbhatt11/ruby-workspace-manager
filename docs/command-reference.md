@@ -11,7 +11,7 @@
 | `rwm new <app\|lib> <name> [--test=FW]` | Scaffold a new package. `--test`: `rspec` (default), `minitest`, `none`. |
 | `rwm info <name>` | Show package details: type, path, deps, dependents. |
 | `rwm graph [--dot\|--mermaid]` | Rebuild dependency graph. Optionally output DOT or Mermaid. |
-| `rwm check` | Validate conventions. Exit 0 on pass, 1 on failure. |
+| `rwm check` | Validate conventions. Exit 0 on pass, 5 on a violation. |
 | `rwm list` | List all packages. |
 | `rwm run <task> [pkg...]` | Run a Rake task across packages. All if none given. |
 | `rwm <task> [pkg...]` | Task shortcut: `rwm spec` = `rwm run spec`. |

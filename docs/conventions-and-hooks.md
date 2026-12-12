@@ -14,7 +14,7 @@ Three rules:
 2. **No application depending on another application.** Applications are independent deployment units. Shared code should be extracted into a library.
 3. **No circular dependencies.** Cycles make build ordering impossible and indicate tangled responsibilities.
 
-Exits 0 on pass, 1 on violation. The pre-push hook runs this automatically.
+Exits 0 on pass, 5 on a violation (see [exit codes](command-reference.md#exit-codes)). The pre-push hook runs this automatically.
 
 ## Git hooks
 

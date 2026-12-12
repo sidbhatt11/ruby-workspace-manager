@@ -20,7 +20,7 @@ If you already have a git repo with a Gemfile, add RWM to it and initialize:
 
 ```sh
 bundle add ruby_workspace_manager
-rwm init
+bundle exec rwm init
 ```
 
 `rwm init` won't overwrite your existing Gemfile or Rakefile — it only creates files that are missing.

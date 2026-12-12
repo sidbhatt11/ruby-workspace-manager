@@ -7,15 +7,14 @@
 
 A monorepo tool for Ruby, inspired by [Nx](https://nx.dev). Convention-over-configuration, no third-party dependencies, delegates to Rake.
 
-RWM discovers packages in your repository, builds a dependency graph from Gemfiles, runs tasks in parallel respecting dependency order, detects which packages are affected by a change, and caches results so unchanged work is never repeated.
+RWM discovers packages in your repository, builds a dependency graph from Gemfiles, runs tasks in parallel respecting dependency order, detects which packages are affected by a change, and caches the results of tasks declared cacheable, so packages whose inputs have not changed are skipped.
 
 ## Is this for me?
 
 RWM is useful whenever you have **multiple Ruby packages in one repository** and want structure around them. Common scenarios:
 
-- **Multiple apps sharing internal libraries** (auth, billing, notifications) — you want clear dependency boundaries, parallel test runs, and CI that only tests what changed.
+- **Several apps sharing internal libraries** (auth, billing, notifications) — you want one `git clone`, one `rwm bootstrap`, clear dependency boundaries, parallel test runs, and CI that only tests what changed.
 - **Outgrowing a single Rails app** — you're extracting shared code into libraries that multiple apps consume, and you want to manage the dependencies between them without setting up a private gem server.
-- **Several Rails apps that share domain logic** — you want one `git clone`, one `bootstrap` command, and a dependency graph that keeps everything honest.
 
 RWM orchestrates Rake tasks. If you can express it as a Rake task, RWM can run it across your packages — tests, linting, builds, deploys, gem publishing, whatever your workflow needs.
 
@@ -47,7 +46,7 @@ rwm spec auth billing     # only specific packages
 
 **Applications** (`apps/`) — Deployable units. Applications can depend on libraries but never on other applications.
 
-**Dependency graph** — A directed acyclic graph (DAG) built by parsing each package's Gemfile for `path:` dependencies. This graph drives task ordering, affected detection, and convention checks. It is cached at `.rwm/graph.json` and auto-rebuilt when any Gemfile changes.
+**Dependency graph** — A directed acyclic graph (DAG) built by parsing each package's Gemfile for `path:` dependencies. This graph drives task ordering, affected detection, and convention checks. It is cached at `.rwm/graph.json` and rebuilt automatically when a package's Gemfile changes or a package is added or removed.
 
 ## Workspace layout
 

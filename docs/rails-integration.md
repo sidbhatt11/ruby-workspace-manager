@@ -53,7 +53,7 @@ At extraction time, choose how the lib is structured.
 
 ## Traditional structure (the default)
 
-This is what `rwm new lib` scaffolds. The lib's entry point loads all sub-files eagerly with `require_relative`:
+`rwm new lib` scaffolds an empty `module Auth; end` in `lib/auth.rb`. The traditional structure grows from there: the entry point loads every sub-file eagerly with `require_relative`:
 
 ```ruby
 # libs/auth/lib/auth.rb

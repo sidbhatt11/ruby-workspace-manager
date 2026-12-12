@@ -25,7 +25,7 @@ You can scope bootstrap to specific packages: `rwm bootstrap auth billing` boots
 Step 4 runs `bundle install` concurrently across packages. If your packages share a gem installation directory (the default), you may see:
 
 ```
-Waiting for another process to let go of lock /path/to/.bundle/lock...
+Waiting for another process to let go of lock: /path/to/gems/bundler.lock
 ```
 
 This is safe — Bundler handles it correctly. But it means parallel installs don't give you the speedup you might expect. The installs are effectively serial despite running in separate threads.
@@ -70,7 +70,7 @@ This eliminates the shared lock — each `bundle install` writes to its own `ven
 
 ## The bootstrap rake task
 
-Every scaffolded package includes an empty `bootstrap` task. This is where package-specific setup belongs:
+Every scaffolded package includes a placeholder `bootstrap` task that only prints a reminder. Replace it with the package's own setup:
 
 ```ruby
 # libs/auth/Rakefile
