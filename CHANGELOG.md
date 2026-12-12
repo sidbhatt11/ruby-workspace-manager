@@ -5,6 +5,7 @@ All notable changes to Ruby Workspace Manager are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- The dependency-graph cache (`.rwm/graph.json`) now checks Gemfile contents, not modification times. A Gemfile that changed but was older than the cache (after a CI cache restore, `cp -p`, or clock skew) left stale edges in the graph, so `--affected` missed dependents and the task cache could report a stale hit. The cache also rebuilds when a package is added or removed. `graph.json` moves to format version 2, so existing caches are rebuilt once on first run ([#9](https://github.com/sidbhatt11/ruby-workspace-manager/issues/9))
 - Under Bundler 4, `bundle exec rwm <task>` (and `bootstrap`) no longer overwrites the root `Gemfile.lock` with a package's resolution. Bundler 4 exports `BUNDLE_LOCKFILE` to child processes, so each package's `bundle exec rake` paired its own Gemfile with the root lockfile. `Rwm.bundle_env` now unsets the inherited value ([#43](https://github.com/sidbhatt11/ruby-workspace-manager/issues/43))
 - `rwm affected` and `--affected` now count untracked files that git does not ignore. A brand-new file (a new failing spec, say) previously left its package unaffected ([#11](https://github.com/sidbhatt11/ruby-workspace-manager/issues/11))
 - Affected detection maps files whose names contain non-ASCII or special characters to their package. git quoted those names, so they matched no package and every package was reported as affected

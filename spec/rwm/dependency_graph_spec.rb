@@ -270,48 +270,83 @@ RSpec.describe Rwm::DependencyGraph do
       end
     end
 
-    it "rebuilds when a Gemfile is newer than graph.json" do
+    # Gemfile mtimes are set to the past to show that freshness no longer
+    # depends on them: CI cache restores, cp -p and clock skew all leave
+    # graph.json newer than Gemfiles that changed.
+    def backdate(path)
+      past = Time.new(2020, 1, 1)
+      File.utime(past, past, path)
+    end
+
+    def write_gemfile(workspace, name, deps: [])
+      lines = ['source "https://rubygems.org"', "gemspec"] + deps.map { |d| %(gem "#{d}", path: "../#{d}") }
+      path = File.join(workspace.root, "libs", name, "Gemfile")
+      File.write(path, lines.join("\n") + "\n")
+      backdate(path)
+    end
+
+    it "rebuilds when a dependency is added to a Gemfile older than graph.json" do
       Dir.mktmpdir do |dir|
-        create_fixture_workspace(dir, packages: {
-          auth: { type: :lib },
-          billing: { type: :lib }
-        })
-
+        create_fixture_workspace(dir, packages: { alpha: { type: :lib }, beta: { type: :lib } })
         workspace = Rwm::Workspace.find(dir)
+        described_class.build(workspace).save(workspace.graph_path, dir)
 
-        # Build and save initial graph
-        original = described_class.build(workspace)
-        original.save(workspace.graph_path, dir)
+        write_gemfile(workspace, "alpha", deps: ["beta"])
 
-        # Touch a Gemfile to make it newer than graph.json
-        sleep 0.05
-        FileUtils.touch(workspace.packages.first.gemfile_path)
-
-        expect(described_class).to receive(:build).with(workspace).and_call_original
-
-        loaded = described_class.load(workspace)
-        expect(loaded.packages.keys).to contain_exactly("auth", "billing")
+        expect(described_class.load(workspace).dependencies("alpha")).to eq(["beta"])
       end
     end
 
-    it "uses cache when graph.json is newer than all Gemfiles" do
+    it "rebuilds when a dependency is removed from a Gemfile older than graph.json" do
       Dir.mktmpdir do |dir|
-        create_fixture_workspace(dir, packages: {
-          auth: { type: :lib },
-          billing: { type: :lib }
-        })
-
+        create_fixture_workspace(dir, packages: { alpha: { type: :lib, deps: [:beta] }, beta: { type: :lib } })
         workspace = Rwm::Workspace.find(dir)
+        described_class.build(workspace).save(workspace.graph_path, dir)
 
-        # Build and save graph
-        original = described_class.build(workspace)
-        original.save(workspace.graph_path, dir)
+        write_gemfile(workspace, "alpha")
 
-        # graph.json is already newer than Gemfiles — should not rebuild
+        expect(described_class.load(workspace).dependencies("alpha")).to be_empty
+      end
+    end
+
+    it "rebuilds when a package appears that an unchanged Gemfile already points at" do
+      Dir.mktmpdir do |dir|
+        create_fixture_workspace(dir, packages: { alpha: { type: :lib } })
+        workspace = Rwm::Workspace.find(dir)
+        write_gemfile(workspace, "alpha", deps: ["beta"])
+        described_class.build(workspace).save(workspace.graph_path, dir)
+
+        FileUtils.mkdir_p(File.join(dir, "libs", "beta"))
+        File.write(File.join(dir, "libs", "beta", "beta.gemspec"),
+                   %(Gem::Specification.new { |s| s.name = "beta"; s.version = "0.1.0"; s.summary = "beta"; s.authors = ["t"] }\n))
+        write_gemfile(workspace, "beta")
+        fresh = Rwm::Workspace.find(dir)
+
+        expect(described_class.load(fresh).dependencies("alpha")).to eq(["beta"])
+      end
+    end
+
+    it "rebuilds when a graph.json from an older rwm has no Gemfile digests" do
+      Dir.mktmpdir do |dir|
+        create_fixture_workspace(dir, packages: { alpha: { type: :lib, deps: [:beta] }, beta: { type: :lib } })
+        workspace = Rwm::Workspace.find(dir)
+        FileUtils.mkdir_p(File.dirname(workspace.graph_path))
+        File.write(workspace.graph_path, JSON.generate({ "version" => 1, "packages" => {}, "edges" => { "alpha" => [] } }))
+
+        expect(described_class.load(workspace).dependencies("alpha")).to eq(["beta"])
+      end
+    end
+
+    it "uses the cache when no Gemfile changed, even if one was touched" do
+      Dir.mktmpdir do |dir|
+        create_fixture_workspace(dir, packages: { auth: { type: :lib }, billing: { type: :lib } })
+        workspace = Rwm::Workspace.find(dir)
+        described_class.build(workspace).save(workspace.graph_path, dir)
+        FileUtils.touch(workspace.packages.first.gemfile_path, mtime: Time.now + 60)
+
         expect(described_class).not_to receive(:build)
 
-        loaded = described_class.load(workspace)
-        expect(loaded.packages.keys).to contain_exactly("auth", "billing")
+        expect(described_class.load(workspace).packages.keys).to contain_exactly("auth", "billing")
       end
     end
   end
@@ -432,7 +467,7 @@ RSpec.describe Rwm::DependencyGraph do
 
         # The file should always be valid JSON
         data = JSON.parse(File.read(path))
-        expect(data["version"]).to eq(1)
+        expect(data["version"]).to eq(2)
         expect(data["packages"]).to have_key("auth")
       end
     end
@@ -479,7 +514,7 @@ RSpec.describe Rwm::DependencyGraph do
         graph.save(path, "/tmp")
 
         data = JSON.parse(File.read(path))
-        expect(data["version"]).to eq(1)
+        expect(data["version"]).to eq(2)
         expect(data["packages"]).to have_key("auth")
         expect(data["edges"]["api"]).to contain_exactly("auth", "billing")
       end

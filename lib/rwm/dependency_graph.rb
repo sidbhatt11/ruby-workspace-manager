@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "digest"
 require "tsort"
 require "json"
 require "fileutils"
@@ -7,6 +8,9 @@ require "fileutils"
 module Rwm
   class DependencyGraph
     include TSort
+
+    # Bump when the graph.json format changes, so older files are rebuilt.
+    FORMAT_VERSION = 2
 
     attr_reader :packages, :edges
 
@@ -125,16 +129,13 @@ module Rwm
     end
 
     # Load graph from cached .rwm/graph.json, falling back to build.
-    # Auto-rebuilds when any package Gemfile is newer than the cache.
+    # Rebuilds unless the cache records the same packages with the same Gemfile
+    # contents. Modification times are not trusted: cache restores, cp -p and
+    # clock skew all leave graph.json newer than a Gemfile that changed.
     def self.load(workspace)
       path = workspace.graph_path
       unless File.exist?(path)
         Rwm.debug("graph: no cached graph found, building from scratch")
-        return build_and_save(workspace)
-      end
-
-      if stale?(path, workspace.packages)
-        Rwm.debug("graph: cached graph is stale, rebuilding")
         return build_and_save(workspace)
       end
 
@@ -146,6 +147,11 @@ module Rwm
         return build_and_save(workspace)
       rescue JSON::ParserError
         Rwm.debug("graph: cache file contains invalid JSON, rebuilding")
+        return build_and_save(workspace)
+      end
+
+      unless data["version"] == FORMAT_VERSION && data["gemfiles"] == gemfile_digests(workspace.packages)
+        Rwm.debug("graph: cached graph does not match the workspace's packages and Gemfiles, rebuilding")
         return build_and_save(workspace)
       end
 
@@ -174,9 +180,11 @@ module Rwm
       graph
     end
 
-    def self.stale?(graph_path, packages)
-      graph_mtime = File.mtime(graph_path)
-      packages.any? { |pkg| File.mtime(pkg.gemfile_path) > graph_mtime }
+    def self.gemfile_digests(packages)
+      packages.to_h do |pkg|
+        path = pkg.gemfile_path
+        [pkg.name, File.exist?(path) ? Digest::SHA256.file(path).hexdigest : nil]
+      end
     end
 
     def self.read_locked(path)
@@ -188,7 +196,7 @@ module Rwm
       File.read(path)
     end
 
-    private_class_method :stale?, :build_and_save, :read_locked
+    private_class_method :build_and_save, :read_locked
 
     # Build graph from a workspace by parsing all Gemfiles
     def self.build(workspace)
@@ -207,12 +215,13 @@ module Rwm
     # Serialize to JSON for .rwm/graph.json
     def to_json_data(workspace_root: "")
       {
-        "version" => 1,
+        "version" => FORMAT_VERSION,
         "generated_at" => Time.now.iso8601,
         "packages" => @packages.transform_values do |pkg|
           { "name" => pkg.name, "type" => pkg.type.to_s, "path" => pkg.relative_path(workspace_root) }
         end,
-        "edges" => @edges.transform_values(&:sort)
+        "edges" => @edges.transform_values(&:sort),
+        "gemfiles" => self.class.gemfile_digests(@packages.values)
       }
     end
 

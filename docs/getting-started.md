@@ -146,7 +146,9 @@ Parses every package's Gemfile, constructs a DAG using Ruby's `TSort` module (Ta
 
 ### Caching and staleness
 
-Most commands (`run`, `list`, `check`, `affected`, `info`) load the graph from `.rwm/graph.json` rather than re-parsing Gemfiles. If any package's Gemfile has a modification time newer than the cache file, the graph is silently rebuilt. You rarely need to run `rwm graph` manually.
+Most commands (`run`, `list`, `check`, `affected`, `info`) load the graph from `.rwm/graph.json` rather than re-parsing Gemfiles. The cache records a SHA-256 digest of every package's Gemfile. If a Gemfile's contents changed, or a package was added or removed, the graph is silently rebuilt. File modification times play no part, so a restored or copied `.rwm/` cannot hide a change. You rarely need to run `rwm graph` manually.
+
+The digests cover each package's own Gemfile. A file that a Gemfile pulls in with `eval_gemfile` is not tracked; after changing one, run `rwm graph`.
 
 Concurrent `rwm` processes are safe — graph reads use shared file locks and writes use exclusive file locks.
 

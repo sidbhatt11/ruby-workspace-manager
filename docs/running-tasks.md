@@ -147,7 +147,7 @@ The `.rwm/` directory is gitignored by design — committing it would create con
 
 Cache entries (the files in `.rwm/cache/`) are content hashes with no absolute paths or machine-specific data, so they are portable across machines. A stale entry does not match the current hash and the task re-runs.
 
-Share `.rwm/cache/` only, not the whole `.rwm/` directory. `.rwm/graph.json` is rebuilt automatically when it is missing, and its freshness check compares file modification times, which a restore from another machine can defeat ([#9](https://github.com/sidbhatt11/ruby-workspace-manager/issues/9)).
+Share `.rwm/cache/` only, not the whole `.rwm/` directory. `.rwm/graph.json` is cheap to rebuild and is rebuilt automatically whenever it does not match the workspace's Gemfiles, so there is nothing to gain from sharing it.
 
 **The pattern:**
 
