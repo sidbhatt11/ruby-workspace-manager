@@ -20,7 +20,6 @@ require_relative "packs/checksums"
 
 module E2E
   ROOT = File.expand_path("..", __dir__)
-  PACKS = File.join(__dir__, "packs", "vendor", "cache")
 
   Result = Struct.new(:out, :err, :status) do
     def code = status.exitstatus
@@ -53,7 +52,9 @@ module E2E
     # mirror in place of rubygems.org, and no user git, Bundler or RubyGems
     # configuration (a global commit-signing setup must not reach test commits).
     def env
-      {
+      # Bundler drops BUNDLE_* itself (with_unbundled_env); BUNDLER_* it keeps.
+      inherited = ENV.keys.select { |key| key.start_with?("BUNDLER_") }.to_h { |key| [key, nil] }
+      inherited.merge(
         "GEM_HOME" => @gem_home,
         "GEM_PATH" => @gem_home,
         "GEMRC" => File::NULL,
@@ -63,7 +64,6 @@ module E2E
         "BUNDLE_USER_HOME" => File.join(@home, "bundle-home"),
         "BUNDLE_GEMFILE" => nil,
         "BUNDLE_LOCKFILE" => nil,
-        "BUNDLER_VERSION" => nil,
         "RUBYOPT" => nil,
         "RUBYLIB" => nil,
         "GIT_CONFIG_GLOBAL" => File::NULL,
@@ -72,7 +72,7 @@ module E2E
         "GIT_AUTHOR_EMAIL" => "e2e@example.invalid",
         "GIT_COMMITTER_NAME" => "E2E",
         "GIT_COMMITTER_EMAIL" => "e2e@example.invalid"
-      }
+      )
     end
 
     def run(*cmd, dir:)
@@ -92,12 +92,14 @@ module E2E
     # A static rubygems index (the full index Bundler reads from a file://
     # source) over the packs, once they match their lockfile's checksums.
     def build_mirror
-      E2EPacks.verify!
       quick = File.join(@mirror, "quick", "Marshal.4.8")
       FileUtils.mkdir_p([File.join(@mirror, "gems"), quick])
-      tuples = Dir[File.join(PACKS, "*.gem")].map do |path|
+      tuples = E2EPacks.verify!.map do |file, data|
+        path = File.join(@mirror, "gems", file)
+        File.binwrite(path, data)
         spec = Gem::Package.new(path).spec
-        FileUtils.cp(path, File.join(@mirror, "gems"))
+        raise "#{file} holds #{spec.full_name}" unless "#{spec.full_name}.gem" == file
+
         File.binwrite(File.join(quick, "#{spec.full_name}.gemspec.rz"), Zlib::Deflate.deflate(Marshal.dump(spec)))
         [spec.name, spec.version, spec.platform.to_s]
       end
