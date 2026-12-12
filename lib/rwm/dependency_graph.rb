@@ -4,6 +4,7 @@ require "digest"
 require "tsort"
 require "json"
 require "fileutils"
+require "tempfile"
 
 module Rwm
   class DependencyGraph
@@ -285,11 +286,11 @@ module Rwm
     # The rename is atomic, so a reader sees the whole old file or the whole
     # new one, and no process waits on a lock that another could hold forever.
     def write_atomically(path, content)
-      tmp = "#{path}.#{Process.pid}.#{Thread.current.object_id}.tmp"
-      File.write(tmp, content)
-      File.rename(tmp, path)
-    ensure
-      File.delete(tmp) if tmp && File.exist?(tmp)
+      Tempfile.create([File.basename(path), ".tmp"], File.dirname(path)) do |tmp|
+        tmp.write(content)
+        tmp.close
+        File.rename(tmp.path, path)
+      end
     end
 
     # Shortest path from `start` back to itself, staying inside `members`.
