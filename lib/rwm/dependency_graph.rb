@@ -13,6 +13,7 @@ module Rwm
     FORMAT_VERSION = 2
 
     attr_reader :packages, :edges
+    attr_writer :gemfile_digests
 
     def initialize
       @packages = {}   # name => Package
@@ -198,9 +199,12 @@ module Rwm
 
     private_class_method :build_and_save, :read_locked
 
-    # Build graph from a workspace by parsing all Gemfiles
+    # Build graph from a workspace by parsing all Gemfiles. The digests are
+    # taken before parsing, so a Gemfile that changes mid-build makes the saved
+    # graph look stale rather than look current with old edges.
     def self.build(workspace)
       graph = new
+      graph.gemfile_digests = gemfile_digests(workspace.packages)
 
       workspace.packages.each { |pkg| graph.add_package(pkg) }
 
@@ -221,7 +225,7 @@ module Rwm
           { "name" => pkg.name, "type" => pkg.type.to_s, "path" => pkg.relative_path(workspace_root) }
         end,
         "edges" => @edges.transform_values(&:sort),
-        "gemfiles" => self.class.gemfile_digests(@packages.values)
+        "gemfiles" => @gemfile_digests || self.class.gemfile_digests(@packages.values)
       }
     end
 

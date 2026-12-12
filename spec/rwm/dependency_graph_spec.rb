@@ -337,6 +337,24 @@ RSpec.describe Rwm::DependencyGraph do
       end
     end
 
+    it "does not trust a graph whose Gemfile changed while it was being built" do
+      Dir.mktmpdir do |dir|
+        create_fixture_workspace(dir, packages: { alpha: { type: :lib }, beta: { type: :lib } })
+        workspace = Rwm::Workspace.find(dir)
+
+        original_parse = Rwm::GemfileParser.method(:parse)
+        allow(Rwm::GemfileParser).to receive(:parse) do |path, packages|
+          result = original_parse.call(path, packages)
+          write_gemfile(workspace, "alpha", deps: ["beta"]) if path.end_with?("libs/alpha/Gemfile")
+          result
+        end
+        described_class.build(workspace).save(workspace.graph_path, dir)
+        RSpec::Mocks.space.proxy_for(Rwm::GemfileParser).reset
+
+        expect(described_class.load(workspace).dependencies("alpha")).to eq(["beta"])
+      end
+    end
+
     it "uses the cache when no Gemfile changed, even if one was touched" do
       Dir.mktmpdir do |dir|
         create_fixture_workspace(dir, packages: { auth: { type: :lib }, billing: { type: :lib } })
