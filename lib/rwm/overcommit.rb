@@ -2,6 +2,7 @@
 
 require "yaml"
 require "json"
+require "open3"
 
 module Rwm
   class Overcommit
@@ -15,9 +16,10 @@ module Rwm
     HOOKS = {
       "PrePush" => ["RwmCheck", { "command" => %w[bundle exec rwm check] }],
       # Only when the commit touched a Gemfile, deletions included: Overcommit's
-    # own file list (requires_files/include) leaves deleted files out.
+    # own file list (requires_files/include) leaves deleted files out. --root
+    # and -m --first-parent cover a first commit and a merge commit.
       "PostCommit" => ["RwmGraph", { "command" => ["sh", "-c", <<~SH.chomp] }]
-        if git diff-tree --no-commit-id --name-only -r HEAD | grep -q Gemfile; then exec bundle exec rwm graph; fi
+        if git diff-tree --root -m --first-parent --no-commit-id --name-only -r HEAD | grep -q Gemfile; then exec bundle exec rwm graph; fi
       SH
     }.freeze
 
@@ -38,16 +40,27 @@ module Rwm
       @root = workspace_root
     end
 
-    # Adds rwm's hooks to .overcommit.yml and installs Overcommit's git hooks;
-    # signing is left to the user (SIGN_COMMANDS). Returns true if Overcommit
-    # was installed.
+    # Installs Overcommit's git hooks if they are not installed yet, then adds
+    # rwm's hooks to .overcommit.yml; signing is left to the user
+    # (SIGN_COMMANDS). overcommit --install approves the configuration as it
+    # stands, so it runs only once, and before rwm edits the file: it never
+    # approves rwm's change, or a teammate's on a later bootstrap. Returns true
+    # if Overcommit's hooks are installed.
     def setup
       @changed_config = false
+      installed = overcommit_installed? || install_hooks
       configure_hooks
-      install_hooks
+      installed
     end
 
     private
+
+    def overcommit_installed?
+      path, _, status = Open3.capture3("git", "-C", @root, "rev-parse", "--git-path", "hooks/overcommit-hook")
+      return false unless status.success?
+
+      File.exist?(File.expand_path(Rwm.utf8(path).chomp, @root))
+    end
 
     def install_hooks
       system("bundle", "exec", "overcommit", "--install", chdir: @root,

@@ -196,6 +196,34 @@ RSpec.describe Rwm::Overcommit do
       end
     end
 
+    # overcommit --install approves the configuration as it stands.
+    it "installs Overcommit before adding its hooks, so the install approves only the user's config" do
+      Dir.mktmpdir do |dir|
+        config = File.join(dir, ".overcommit.yml")
+        File.write(config, "# mine\n")
+        at_install = nil
+        overcommit = described_class.new(dir)
+        allow(overcommit).to receive(:system) { at_install = File.read(config) }
+
+        overcommit.setup
+
+        expect(at_install).to eq("# mine\n")
+        expect(File.read(config)).to include("RwmCheck:")
+      end
+    end
+
+    it "does not install again once Overcommit's hooks are installed" do
+      Dir.mktmpdir do |dir|
+        system("git", "init", "--quiet", dir)
+        FileUtils.touch(File.join(dir, ".git", "hooks", "overcommit-hook"))
+        overcommit = described_class.new(dir)
+        allow(overcommit).to receive(:system).and_return(true)
+
+        expect(overcommit.setup).to be true
+        expect(overcommit).not_to have_received(:system)
+      end
+    end
+
     it "returns true when overcommit installs successfully" do
       Dir.mktmpdir do |dir|
         overcommit = described_class.new(dir)

@@ -12,7 +12,7 @@ module Rwm
     POST_COMMIT_HOOK = <<~BASH
       #!/bin/bash
       # Only rebuild graph if a Gemfile changed in this commit
-      if git diff-tree --no-commit-id --name-only -r HEAD 2>/dev/null | grep -q 'Gemfile'; then
+      if git diff-tree --root -m --first-parent --no-commit-id --name-only -r HEAD 2>/dev/null | grep -q 'Gemfile'; then
         bundle exec rwm graph
       fi
     BASH

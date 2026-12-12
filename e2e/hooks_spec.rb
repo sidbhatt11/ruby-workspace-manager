@@ -64,6 +64,29 @@ RSpec.describe "git hooks installed by bootstrap" do
       expect(graph_edges(@dir)).to eq("web" => ["core"])
     end
 
+    # A clean merge runs post-merge, not post-commit; one finished with
+    # git commit after a conflict runs post-commit, for a merge commit.
+    it "post-commit rebuilds the graph when a conflicted merge brings in a Gemfile change" do
+      git("checkout", "--quiet", "-b", "side", dir: @dir)
+      expect_ok(rwm("new", "lib", "extra", dir: @dir))
+      gemfile = File.join(@dir, "libs", "core", "Gemfile")
+      File.write(gemfile, File.read(gemfile).sub('# rwm_lib "some_dependency"', 'rwm_lib "extra"'))
+      write(File.join(@dir, "NOTES.md"), "side\n")
+      commit_all(@dir, "core uses extra")
+      git("checkout", "--quiet", "main", dir: @dir)
+      write(File.join(@dir, "NOTES.md"), "main\n")
+      commit_all(@dir, "notes")
+      expect_ok(rwm("graph", dir: @dir))
+      expect(graph_edges(@dir)).not_to include("core")
+
+      expect(E2E.run("git", "merge", "--quiet", "side", dir: @dir).success?).to be false # NOTES.md conflicts
+      write(File.join(@dir, "NOTES.md"), "both\n")
+      git("add", "NOTES.md", dir: @dir)
+      git("commit", "--quiet", "--no-edit", dir: @dir)
+
+      expect(graph_edges(@dir)).to include("core" => ["extra"])
+    end
+
     it "pre-push blocks a push that breaks the conventions" do
       break_conventions(@dir)
       commit_all(@dir, "core depends on web")
@@ -123,6 +146,24 @@ RSpec.describe "git hooks installed by bootstrap" do
       commit_all(@dir, "drop old")
 
       expect(graph_packages(@dir)).not_to include("old")
+    end
+
+    # overcommit --install approves the config; bootstrap must not run it again
+    # and so approve a change the user has not reviewed.
+    it "a later bootstrap does not approve a teammate's change to .overcommit.yml" do
+      config = File.join(@dir, ".overcommit.yml")
+      File.write(config, File.read(config).sub("  ALL:\n    enabled: false\n",
+                                               "  ALL:\n    enabled: false\n  AuthorName:\n    enabled: true\n    command: [\"true\"]\n"))
+      E2E.run!("env", "OVERCOMMIT_DISABLE=1", "git", "commit", "--quiet", "-am", "teammate's hook change", dir: @dir)
+
+      expect_ok(rwm("bootstrap", dir: @dir))
+      commit = E2E.run("git", "commit", "--quiet", "--allow-empty", "-m", "next", dir: @dir)
+
+      expect(commit.success?).to be(false), commit.to_s
+      expect(commit.out + commit.err).to include("Signature of configuration file has changed")
+    ensure
+      E2E.run("env", "OVERCOMMIT_DISABLE=1", "git", "reset", "--quiet", "--hard", "HEAD~1", dir: @dir)
+      E2E.run!("bundle", "exec", "overcommit", "--sign", dir: @dir)
     end
 
     it "pre-push, through Overcommit, blocks a push that breaks the conventions" do
