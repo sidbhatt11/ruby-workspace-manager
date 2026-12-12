@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require "open3"
 require "optparse"
 
 module Rwm
@@ -122,6 +123,15 @@ module Rwm
         File.write(File.join(pkg_path, "Gemfile"), lines.join("\n"))
       end
 
+      # RubyGems refuses an author or summary that starts with TODO or FIXME
+      # when it validates a gemspec, which Ruby 3.2's Bundler does on every
+      # bundle install. The author is the one git knows, as `bundle gem` does.
+      def author(pkg_path)
+        name, _, status = Open3.capture3("git", "-C", pkg_path, "config", "user.name")
+        name = Rwm.utf8(name).strip
+        status.success? && !name.empty? ? name : "Your name"
+      end
+
       def write_gemspec(pkg_path, name, type)
         lines = [
           '# frozen_string_literal: true',
@@ -129,8 +139,8 @@ module Rwm
           'Gem::Specification.new do |spec|',
           "  spec.name = \"#{name}\"",
           '  spec.version = "0.1.0"',
-          '  spec.authors = ["TODO: Your name"]',
-          "  spec.summary = \"TODO: Summary of #{name}\"",
+          "  spec.authors = [#{author(pkg_path).inspect}]",
+          "  spec.summary = \"The #{name} #{type == "lib" ? "library" : "application"}\"",
           '',
         ]
         lines << '  spec.files = Dir.glob("lib/**/*")' if type == "lib"

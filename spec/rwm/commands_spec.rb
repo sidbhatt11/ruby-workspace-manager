@@ -259,6 +259,52 @@ RSpec.describe "Commands" do
       end
     end
 
+    describe "the scaffolded gemspec" do
+      def scaffold_gemspec(type, name)
+        $stdout = StringIO.new
+        described_class.new([type, name]).run
+        Gem::Specification.load(File.join(type == "lib" ? "libs" : "apps", name, "#{name}.gemspec"))
+      ensure
+        $stdout = STDOUT
+      end
+
+      # The checks bundle install runs on a path gem with Ruby 3.2's Bundler,
+      # and gem build runs everywhere (#61).
+      %w[lib app].each do |type|
+        it "passes RubyGems' validation for a #{type}" do
+          with_workspace do
+            spec = scaffold_gemspec(type, "pkg_#{type}")
+
+            expect { Gem::SpecificationPolicy.new(spec).validate(false) }.not_to raise_error
+          end
+        end
+      end
+
+      it "names the author git knows, and stays valid Ruby whatever that name holds" do
+        with_workspace do |dir|
+          system("git", "-C", dir, "config", "user.name", %(Ada "\#{exit 1}" Lovelace))
+
+          expect(scaffold_gemspec("lib", "named").authors).to eq([%(Ada "\#{exit 1}" Lovelace)])
+        end
+      end
+
+      it "falls back to a placeholder RubyGems accepts when git knows no author" do
+        with_workspace do
+          env = { "GIT_CONFIG_GLOBAL" => File::NULL, "GIT_CONFIG_NOSYSTEM" => "1" }
+          saved = env.keys.to_h { |key| [key, ENV.fetch(key, nil)] }
+          env.each { |key, value| ENV[key] = value }
+          begin
+            spec = scaffold_gemspec("lib", "anonymous")
+          ensure
+            saved.each { |key, value| ENV[key] = value }
+          end
+
+          expect(spec.authors).to eq(["Your name"])
+          expect { Gem::SpecificationPolicy.new(spec).validate(false) }.not_to raise_error
+        end
+      end
+    end
+
     it "scaffolds a new app" do
       with_workspace do
         output = StringIO.new
