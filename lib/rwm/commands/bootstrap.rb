@@ -42,6 +42,11 @@ module Rwm
           overcommit = Overcommit.new(workspace.root)
           if overcommit.setup
             puts "  Overcommit configured."
+          elsif overcommit.replaced_hooks.any?
+            $stderr.puts "  Warning: something other than Overcommit replaced its #{overcommit.replaced_hooks.join(" and ")} " \
+                         "hook, so rwm's hooks will not run."
+            $stderr.puts "  Reinstalling would approve .overcommit.yml as it stands. Review it, then run: " \
+                         "bundle exec overcommit --install"
           else
             $stderr.puts "  Warning: Could not install overcommit hooks."
             $stderr.puts "  Run `overcommit --install` manually after installing the overcommit gem."

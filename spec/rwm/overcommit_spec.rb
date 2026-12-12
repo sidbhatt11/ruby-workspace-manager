@@ -233,7 +233,9 @@ RSpec.describe Rwm::Overcommit do
       end
     end
 
-    it "installs again when another tool replaced one of the hooks rwm needs" do
+    # Reinstalling would approve .overcommit.yml as it stands, so it is left to
+    # the user.
+    it "reports a hook another tool replaced instead of reinstalling" do
       Dir.mktmpdir do |dir|
         hooks = fake_overcommit_install(dir)
         File.delete(File.join(hooks, "pre-push"))
@@ -241,9 +243,9 @@ RSpec.describe Rwm::Overcommit do
         overcommit = described_class.new(dir)
         allow(overcommit).to receive(:system).and_return(true)
 
-        overcommit.setup
-
-        expect(overcommit).to have_received(:system).with("bundle", "exec", "overcommit", "--install", hash_including(chdir: dir))
+        expect(overcommit.setup).to be false
+        expect(overcommit.replaced_hooks).to eq(["pre-push"])
+        expect(overcommit).not_to have_received(:system)
       end
     end
 

@@ -1304,6 +1304,27 @@ RSpec.describe "Commands" do
       end
     end
 
+    it "warns, and does not claim Overcommit is configured, when another tool replaced its hooks" do
+      with_workspace(packages: { auth: { type: :lib } }) do
+        File.write(".overcommit.yml", "# overcommit\n")
+        stub_bundle_commands
+        allow_any_instance_of(Rwm::Overcommit).to receive(:setup).and_return(false)
+        allow_any_instance_of(Rwm::Overcommit).to receive(:replaced_hooks).and_return(["pre-push"])
+
+        output = StringIO.new
+        stderr = StringIO.new
+        $stdout = output
+        $stderr = stderr
+        result = described_class.new([]).run
+        $stdout = STDOUT
+        $stderr = STDERR
+
+        expect(result).to eq(0)
+        expect(stderr.string).to include("replaced its pre-push hook", "bundle exec overcommit --install")
+        expect(output.string).not_to include("Overcommit configured.")
+      end
+    end
+
     it "warns when git hooks setup fails" do
       with_workspace(packages: { auth: { type: :lib } }) do
         stub_bundle_commands

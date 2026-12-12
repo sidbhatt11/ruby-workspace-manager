@@ -38,37 +38,48 @@ module Rwm
 
     def initialize(workspace_root)
       @root = workspace_root
+      @replaced_hooks = []
     end
+
+    # The git hooks rwm needs that something other than Overcommit replaced,
+    # after the last #setup.
+    attr_reader :replaced_hooks
 
     # Installs Overcommit's git hooks if they are not installed yet, then adds
     # rwm's hooks to .overcommit.yml; signing is left to the user
     # (SIGN_COMMANDS). overcommit --install approves the configuration as it
-    # stands, so it runs only when the hooks are missing or replaced, and before
-    # rwm edits the file: it never approves rwm's change, nor a teammate's on a
-    # later bootstrap unless something keeps replacing the hooks. Returns true
-    # if Overcommit's hooks are installed.
+    # stands, so it runs only on a first install, and before rwm edits the
+    # file: it never approves rwm's change, or a teammate's on a later
+    # bootstrap. Hooks something else replaced are reported, not reinstalled,
+    # since reinstalling would approve the configuration again. Returns true
+    # if Overcommit's hooks are in place.
     def setup
       @changed_config = false
-      installed = overcommit_installed? || install_hooks
+      @replaced_hooks = []
+      script, hooks = overcommit_hooks
+      installed = if script.nil?
+                    install_hooks
+                  else
+                    @replaced_hooks = hooks.reject { |hook| File.file?(hook) && File.read(hook) == File.read(script) }
+                                           .map { |hook| File.basename(hook) }
+                    @replaced_hooks.empty?
+                  end
       configure_hooks
       installed
     end
 
     private
 
-    # overcommit --install copies its overcommit-hook script to each git hook;
-    # a hook rwm needs that another tool replaced means installing again.
-    def overcommit_installed?
+    # overcommit --install copies its overcommit-hook script to each git hook.
+    # The script's path, nil when Overcommit is not installed, and the paths
+    # of the hooks rwm needs.
+    def overcommit_hooks
       path, _, status = Open3.capture3("git", "-C", @root, "rev-parse", "--git-path", "hooks")
-      return false unless status.success?
+      return [nil, []] unless status.success?
 
-      hooks = File.expand_path(Rwm.utf8(path).chomp, @root)
-      script = File.join(hooks, "overcommit-hook")
-      return false unless File.file?(script)
-
-      %w[pre-push post-commit].all? do |hook|
-        File.file?(File.join(hooks, hook)) && File.read(File.join(hooks, hook)) == File.read(script)
-      end
+      dir = File.expand_path(Rwm.utf8(path).chomp, @root)
+      script = File.join(dir, "overcommit-hook")
+      [File.file?(script) ? script : nil, %w[pre-push post-commit].map { |hook| File.join(dir, hook) }]
     end
 
     def install_hooks
