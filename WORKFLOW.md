@@ -73,6 +73,7 @@ The test suite is the source of truth for correctness:
 - **Tests run in random order** (`--order rand`) to catch hidden dependencies between tests.
 - **The full suite must pass before any push.** No exceptions. If a test fails, it's fixed before moving on.
 - **Coverage is gated.** The suite fails below 90% line or 80% branch coverage (`spec/spec_helper.rb`).
+- **The end-to-end suite checks what users get.** `bundle exec rspec e2e` builds the gem from the checkout, installs it into a throwaway gem home, and runs the installed `rwm` through the documented workflows: scaffolding, bootstrap, task runs and the cache, affected detection, the CI recipe, hooks, and the integrations. Each answer is checked against one worked out by hand. It runs offline: `bundle install` resolves from the gems in `e2e/packs`, which `e2e/packs/refresh` updates. It is slower than the unit suite, so it is not part of `bundle exec rspec` or the pre-push hook, but CI runs it on every push. A documented behaviour that does not work yet is a `pending` example naming its issue.
 
 ### 5. Documentation
 

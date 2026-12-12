@@ -70,3 +70,28 @@ jobs:
         with:
           name: coverage-report
           path: coverage/
+
+  # Builds the gem, installs it, and runs the documented workflows against it.
+  # Offline: bundle install resolves from e2e/packs.
+  e2e:
+    needs: [security, analyze]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby-version: ["3.2", "3.3", "3.4", "4.0"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Ruby ${{ matrix.ruby-version }}
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby-version }}
+          bundler-cache: true
+
+      # For the zsh completion scenario.
+      - name: Install zsh
+        run: sudo apt-get install -y --no-install-recommends zsh
+
+      - name: Run end-to-end specs
+        run: bundle exec rspec e2e
