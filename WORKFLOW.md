@@ -103,7 +103,7 @@ The AI handles steps 1-7. The human handles step 8. This keeps the human in cont
 ### Git
 
 - Commits carry no trailers. Commits up to 12 July 2026 include a `Co-Authored-By: Claude ... <noreply@anthropic.com>` trailer naming the model used
-- Commits use `--no-gpg-sign`
+- Commits are signed with the maintainer's SSH signing key (`gpg.format ssh` in git config). Never pass `--no-gpg-sign`.
 - Commit messages are concise: imperative subject line, optional body explaining *why*
 - Related commits may be squashed if the history is noisy (e.g., 9 iterative README edits → 1 clean commit)
 - Force pushes to main are avoided unless explicitly requested for squashing
