@@ -62,7 +62,19 @@ module Rwm
         end
       end
 
+      refuse_duplicate_names(pkgs)
       pkgs
+    end
+
+    # Two packages with one name are two gems that cannot share a bundle, and
+    # everything keyed by name would silently keep only one of them.
+    def refuse_duplicate_names(pkgs)
+      duplicates = pkgs.group_by(&:name).select { |_, same| same.size > 1 }
+      return if duplicates.empty?
+
+      raise ConventionError, duplicates.map { |name, same|
+        "package name '#{name}' is used by both #{same.map { |p| p.relative_path(root) }.join(" and ")}"
+      }
     end
   end
 end

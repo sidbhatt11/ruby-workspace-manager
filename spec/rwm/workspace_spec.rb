@@ -37,6 +37,19 @@ RSpec.describe Rwm::Workspace do
       end
     end
 
+    it "refuses a library and an app that share a name, naming both" do
+      Dir.mktmpdir do |dir|
+        create_fixture_workspace(dir, packages: { core: { type: :lib } })
+        FileUtils.mkdir_p(File.join(dir, "apps", "core"))
+        File.write(File.join(dir, "apps", "core", "Gemfile"), "")
+
+        expect { described_class.find(dir).packages }.to raise_error(Rwm::ConventionError) do |error|
+          expect(error.message).to include("libs/core")
+          expect(error.message).to include("apps/core")
+        end
+      end
+    end
+
     it "raises WorkspaceNotFoundError when not in a git repo" do
       Dir.mktmpdir do |dir|
         expect { described_class.find(dir) }.to raise_error(Rwm::WorkspaceNotFoundError)
