@@ -38,11 +38,15 @@ module Rwm
   end
 
   module GemfileDsl
-    # The repository of the Gemfile that called rwm_lib, not of the current
-    # directory: Bundler may be run from anywhere with BUNDLE_GEMFILE.
+    # The repository of the top-level Gemfile being evaluated, not of the
+    # current directory: Bundler may be run from anywhere with BUNDLE_GEMFILE.
+    # @gemfiles is Bundler::Dsl's own list of evaluated Gemfiles, top-level
+    # first, as expanded paths (the same from Bundler 2.4 to 4.0); a helper
+    # file or a Gemfile pulled in with eval_gemfile does not decide the root.
     def rwm_workspace_root
       @rwm_workspace_root ||= begin
-        dir = @rwm_gemfile_dir || Dir.pwd
+        top_gemfile = Array(@gemfiles).first
+        dir = top_gemfile ? File.dirname(top_gemfile.to_s) : Dir.pwd
         out, _, status = Open3.capture3("git", "-C", dir, "rev-parse", "--show-toplevel")
         root = status.success? ? out.dup.force_encoding(Encoding::UTF_8).strip : ""
         raise "rwm: not inside a git repository" if root.empty?
@@ -52,7 +56,6 @@ module Rwm
     end
 
     def rwm_lib(name, **opts)
-      @rwm_gemfile_dir ||= caller_dir(caller_locations(1, 1).first)
       name = name.to_s
       @rwm_resolved ||= Set.new
       return if @rwm_resolved.include?(name)
@@ -77,15 +80,6 @@ module Rwm
     end
 
     private
-
-    # Bundler evaluates a Gemfile under its own path, so the caller's location
-    # names the Gemfile (or a file it pulled in with eval_gemfile).
-    def caller_dir(location)
-      path = location&.path
-      return unless path && File.file?(path)
-
-      File.dirname(File.expand_path(path))
-    end
 
     def scan_transitive_deps(gemfile_path)
       sandbox = Bundler::Dsl.new

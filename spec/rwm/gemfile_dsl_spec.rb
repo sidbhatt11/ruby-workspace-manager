@@ -70,6 +70,35 @@ RSpec.describe Rwm::GemfileDsl do
       expect(core_path_from(@elsewhere)).to eq(File.join(File.realpath(@workspace), "libs", "core"))
     end
 
+    it "resolves from the Gemfile when the first rwm_lib call is in a helper file outside the repository" do
+      helper = File.join(@elsewhere, "helpers.rb")
+      File.write(helper, %(module RwmSpecHelpers; def common_libs = rwm_lib("core"); end\n))
+      load helper
+      Bundler::Dsl.include(RwmSpecHelpers)
+      File.write(@gemfile, "common_libs\n")
+
+      expect(core_path_from(@elsewhere)).to eq(File.join(File.realpath(@workspace), "libs", "core"))
+    end
+
+    it "resolves from the top-level Gemfile when a Gemfile it pulls in from another repository calls rwm_lib first" do
+      system("git", "init", "--quiet", @elsewhere)
+      FileUtils.mkdir_p(File.join(@elsewhere, "libs", "core"))
+      shared = File.join(@elsewhere, "Gemfile.shared")
+      File.write(shared, %(rwm_lib "core"\n))
+      File.write(@gemfile, "eval_gemfile #{shared.inspect}\n")
+
+      expect(core_path_from(@elsewhere)).to eq(File.join(File.realpath(@workspace), "libs", "core"))
+    end
+
+    it "resolves from the Gemfile path when the contents are passed in and no file exists there" do
+      virtual = File.join(@workspace, "apps", "web", "Gemfile.virtual")
+      gemfile_dsl = Bundler::Dsl.new
+      Dir.chdir(@elsewhere) { gemfile_dsl.eval_gemfile(virtual, %(rwm_lib "core"\n)) }
+
+      core = gemfile_dsl.dependencies.find { |dep| dep.name == "core" }
+      expect(core.source.path.to_s).to eq(File.join(File.realpath(@workspace), "libs", "core"))
+    end
+
     it "resolves libs/ against the Gemfile's repository when run inside a different one" do
       system("git", "init", "--quiet", @elsewhere)
 
