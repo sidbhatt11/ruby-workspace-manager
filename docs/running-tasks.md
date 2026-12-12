@@ -212,7 +212,7 @@ jobs:
           retention-days: 30
 ```
 
-Key points:
+Key points (the reasons are in [Affected detection in CI](affected-detection.md#affected-detection-in-ci)):
 
 - **`fetch-depth: 0`** — Affected detection runs `git diff origin/main...HEAD`, which needs the merge base between the two. The default single-commit checkout has no merge base, and neither does a `--depth=1` fetch of `main`; RWM exits with an error in both cases rather than report nothing affected.
 - **`--base origin/main`** — A CI checkout is a detached HEAD with no local `main` branch, so the base cannot be auto-detected. Name the remote-tracking ref explicitly.

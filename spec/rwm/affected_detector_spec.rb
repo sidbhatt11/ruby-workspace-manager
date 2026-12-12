@@ -87,6 +87,25 @@ RSpec.describe Rwm::AffectedDetector do
       end
     end
 
+    it "points to --base origin/main when there is no local main but origin/main exists" do
+      Dir.mktmpdir do |dir|
+        setup_git_workspace(dir,
+          packages: { auth: { type: :lib } },
+          changed_files: { "libs/auth/lib/auth.rb" => "module Auth; CHANGED = 1; end" }
+        )
+        system("git", "-C", dir, "update-ref", "refs/remotes/origin/main", "main", out: File::NULL, err: File::NULL)
+        system("git", "-C", dir, "branch", "-D", "main", out: File::NULL, err: File::NULL)
+
+        workspace = Rwm::Workspace.find(dir)
+        graph = Rwm::DependencyGraph.build(workspace)
+
+        expect { described_class.new(workspace, graph) }.to raise_error(Rwm::InvalidBaseRefError) do |error|
+          expect(error.message).to include("--base origin/main")
+          expect(error.message).to include("docs/affected-detection.md")
+        end
+      end
+    end
+
     it "falls back to master when symbolic-ref fails and master exists" do
       Dir.mktmpdir do |dir|
         setup_git_workspace(dir, packages: { auth: { type: :lib } })
@@ -590,6 +609,7 @@ RSpec.describe Rwm::AffectedDetector do
         detector = described_class.new(workspace, graph, base_branch: "refs/heads/main")
         expect { detector.affected_packages }.to raise_error(Rwm::InvalidBaseRefError) do |error|
           expect(error.message).to include("`git fetch --unshallow`")
+          expect(error.message).to include("fetch-depth: 0")
           expect(error.message).not_to include("git fetch origin refs/heads/main")
         end
       end

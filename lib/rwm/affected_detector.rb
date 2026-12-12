@@ -61,11 +61,28 @@ module Rwm
 
     private
 
+    CI_GUIDE = "See \"Affected detection in CI\" in docs/affected-detection.md."
+
     def validate_base_branch!
-      _, _, status = Open3.capture3("git", "-C", workspace.root, "rev-parse", "--verify", "#{@base_branch}^{commit}")
-      return if status.success?
+      return if commit_exists?(@base_branch)
+
+      # The usual CI case: a detached checkout with no local branch, only the
+      # remote-tracking one.
+      remote = "origin/#{@base_branch}"
+      if !@base_branch.start_with?("origin/") && commit_exists?(remote)
+        raise Rwm::InvalidBaseRefError.new(
+          @base_branch,
+          reason: "Base ref '#{@base_branch}' does not exist, but '#{remote}' does. " \
+                  "CI checkouts usually have no local branch; pass --base #{remote}. #{CI_GUIDE}"
+        )
+      end
 
       raise Rwm::InvalidBaseRefError, @base_branch
+    end
+
+    def commit_exists?(ref)
+      _, _, status = Open3.capture3("git", "-C", workspace.root, "rev-parse", "--verify", "#{ref}^{commit}")
+      status.success?
     end
 
     def detect_base_branch
@@ -109,7 +126,8 @@ module Rwm
           reason: "Could not compute changes against base '#{base_branch}': " \
                   "git diff #{base_branch}...HEAD failed (#{committed_err.strip}). " \
                   "If this is a shallow clone, fetch more history " \
-                  "(e.g. `git fetch --unshallow`) or pass a valid --base."
+                  "(e.g. `git fetch --unshallow`; in GitHub Actions, set fetch-depth: 0 on actions/checkout) " \
+                  "or pass a valid --base. #{CI_GUIDE}"
         )
       end
       files.merge(Rwm.nul_split(committed))
