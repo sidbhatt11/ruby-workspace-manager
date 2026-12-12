@@ -8,13 +8,11 @@ require "delegate"
 module Rwm
   class CLI
     # Writes through to a stream until a write fails, then drops output, so a
-    # failed write never changes what the command does or its exit code. The
-    # reader going away (EPIPE, as after `rwm run spec | head`) or the terminal
-    # closing (EIO) is expected; any other failure is reported at the end.
+    # failed write never stops the command partway. The reader going away
+    # (EPIPE, as after `rwm run spec | head`) or the terminal closing (EIO) is
+    # expected; CLI.run reports any other failure of stdout.
     class OutputGuard < SimpleDelegator
       READER_GONE = [Errno::EPIPE, Errno::EIO].freeze
-
-      attr_reader :failure
 
       %i[write print puts printf putc flush].each do |name|
         define_method(name) do |*args|
@@ -57,26 +55,22 @@ module Rwm
       # a failed write leaves nothing behind for the flush Process.spawn does
       # before it forks, which would fail every task started afterwards.
       out.sync = true
-      guards = { "stdout" => OutputGuard.new(out), "stderr" => OutputGuard.new(err) }
-      $stdout = guards["stdout"]
-      $stderr = guards["stderr"]
-      new(argv).run
+      $stdout = stdout_guard = OutputGuard.new(out)
+      $stderr = stderr_guard = OutputGuard.new(err)
+      code = new(argv).run
+      error = stdout_guard.unexpected_failure
+      return code unless error
+
+      # stdout carries the command's data, so losing part of it is a failure;
+      # stderr is diagnostics only, and nothing about it goes to stdout.
+      # Errno messages carry the call site ("... @ rb_sys_fail_on_write - <STDOUT>").
+      reason = error.is_a?(SystemCallError) ? SystemCallError.new(nil, error.errno).message : error.message
+      stderr_guard.puts "rwm: writing to stdout failed (#{reason}); later output was dropped"
+      code.zero? ? 1 : code
     ensure
-      report_output_failures(guards) if guards
       $stdout = out if out
       $stderr = err if err
     end
-
-    def self.report_output_failures(guards)
-      guards.each do |name, guard|
-        error = guard.unexpected_failure or next
-        other = guards.values.find { |g| !g.equal?(guard) }
-        # Errno messages carry the call site ("... @ rb_sys_fail_on_write - <STDOUT>").
-        reason = error.is_a?(SystemCallError) ? SystemCallError.new(nil, error.errno).message : error.message
-        other.puts "rwm: writing to #{name} failed (#{reason}); later output was dropped"
-      end
-    end
-    private_class_method :report_output_failures
 
     def initialize(argv)
       @argv = argv.dup

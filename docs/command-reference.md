@@ -36,7 +36,7 @@ Scripts and CI can tell failures apart by exit code. From 1.0 these codes are pa
 | `7` | No package in the workspace defines the requested task |
 | `130` | Interrupted: Ctrl+C, Ctrl+\\, terminal closed, or SIGTERM |
 
-If RWM's output stops being writable (`rwm run spec | head` once `head` exits, or a closed terminal), RWM stops printing, finishes the command, and exits with the code above for what actually happened: `0` if every task passed. A failed write for any other reason (a full disk, for example) is handled the same way, and RWM says so on the other stream when it finishes.
+If RWM's output stops being writable (`rwm run spec | head` once `head` exits, or a closed terminal), RWM stops printing, finishes the command, and exits with the code above for what actually happened: `0` if every task passed. If writing to stdout fails for any other reason (a full disk, for example), RWM still finishes the command, says so on stderr, and exits `1` instead of `0`, since part of its output is missing. A failure writing to stderr never changes the exit code or adds anything to stdout.
 
 ## `rwm run` flags
 

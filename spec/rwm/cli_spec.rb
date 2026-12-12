@@ -158,7 +158,7 @@ RSpec.describe Rwm::CLI do
       end
     end
 
-    it "keeps the command's exit code and says on stderr when stdout fails for another reason (a full disk)" do
+    it "exits 1 and says why on stderr when stdout fails for another reason (a full disk)" do
       err = StringIO.new
       $stdout = failing_stream(Errno::ENOSPC.new("@ rb_sys_fail_on_write - <STDOUT>"))
       $stderr = err
@@ -169,8 +169,24 @@ RSpec.describe Rwm::CLI do
         $stderr = STDERR
       end
 
-      expect(code).to eq(0)
+      expect(code).to eq(1)
       expect(err.string).to eq("rwm: writing to stdout failed (No space left on device); later output was dropped\n")
+    end
+
+    it "keeps stdout clean and the exit code when only stderr fails (2>&-)" do
+      allow_any_instance_of(described_class).to receive(:parse_global_flags) { warn "a diagnostic nobody can read" }
+      out = StringIO.new
+      $stdout = out
+      $stderr = failing_stream(Errno::EBADF)
+      begin
+        code = described_class.run(["--version"])
+      ensure
+        $stdout = STDOUT
+        $stderr = STDERR
+      end
+
+      expect(code).to eq(0)
+      expect(out.string).to eq("rwm #{Rwm::VERSION}\n")
     end
 
     it "says nothing when stdout fails because its reader went away" do
