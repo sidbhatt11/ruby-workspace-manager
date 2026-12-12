@@ -203,15 +203,21 @@ RSpec.describe Rwm::TaskRunner do
         workspace = Rwm::Workspace.find(dir)
         graph = Rwm::DependencyGraph.build(workspace)
 
-        # Both packages are at level 0 (no deps), so they run in parallel
-        start_time = Time.now
+        # Each task marks that it started, then waits for the other to start.
+        # Run one after the other, the first would give up and fail; a
+        # wall-clock budget instead failed on a busy machine.
+        started = File.join(dir, "started")
+        FileUtils.mkdir_p(started)
+        wait_for_both = <<~RUBY
+          File.write(File.join(#{started.inspect}, ARGV[0]), "")
+          deadline = Time.now + 5
+          sleep 0.02 until Dir.children(#{started.inspect}).size == 2 || Time.now > deadline
+          exit(Dir.children(#{started.inspect}).size == 2 ? 0 : 1)
+        RUBY
         runner = described_class.new(graph, packages: workspace.packages)
-        runner.run_command { |_pkg| ["ruby", "-e", "sleep 0.5; puts 'done'"] }
-        elapsed = Time.now - start_time
+        runner.run_command { |pkg| ["ruby", "-e", wait_for_both, pkg.name] }
 
-        expect(runner.success?).to be true
-        # If run in parallel, should take ~0.5s; if sequential, ~1.0s
-        expect(elapsed).to be < 0.8
+        expect(runner.success?).to be(true), runner.results.map(&:output).join
       end
     end
 
