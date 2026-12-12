@@ -33,3 +33,6 @@ Gemfile.lock
 *.swo
 *~
 .vscode/
+
+## Claude Code worktrees
+.claude/worktrees/
