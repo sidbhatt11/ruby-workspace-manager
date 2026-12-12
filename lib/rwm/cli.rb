@@ -78,16 +78,17 @@ module Rwm
       $stderr = err if err
     end
 
-    # Signals that stop the command. Each sends SIGTERM to the children rwm
-    # started outside a task run and raises Interrupt, which exits 130; a task run
+    # Signals that stop the command. The first raises Interrupt, which exits
+    # 130 and sends SIGTERM to the children rwm started outside a task run
+    # (Subprocess); a task run
     # installs its own handling for the length of the run. A signal that was
     # ignored when rwm started (nohup) stays ignored.
     STOP_SIGNALS = %w[INT TERM HUP QUIT].freeze
 
     def self.trap_stop_signals
-      # Raises once: a second signal while rwm is stopping only signals the
-      # children again, so the stop runs to its end.
-      handler = proc { raise Interrupt if Subprocess.terminate_all }
+      # Raises once: a second signal while rwm is stopping is ignored, so the
+      # stop runs to its end.
+      handler = proc { raise Interrupt if Subprocess.stop }
       STOP_SIGNALS.to_h do |signal|
         previous = Signal.trap(signal, handler)
         Signal.trap(signal, "IGNORE") if previous == "IGNORE"

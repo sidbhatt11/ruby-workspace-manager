@@ -43,7 +43,7 @@ RSpec.describe Rwm::Subprocess do
   end
 
   it "starts nothing once rwm is stopping" do
-    described_class.terminate_all
+    described_class.stop
 
     out, err, status = described_class.capture3("ruby", "-e", "exit 0")
 
@@ -75,15 +75,23 @@ RSpec.describe Rwm::Subprocess do
     end
   end
 
-  it "sends SIGTERM to every running child when rwm is interrupted, and raises only once" do
+  it "marks rwm as stopping, reporting the first time only" do
+    expect([described_class.stop, described_class.stop]).to eq([true, false])
+    expect(described_class.stopping?).to be true
+  end
+
+  # As happens to a probe worker when rwm exits after an interrupt.
+  it "sends SIGTERM to a worker thread's child when the thread is killed" do
     Dir.mktmpdir do |dir|
       pid_file = File.join(dir, "child.pid")
       worker = Thread.new { described_class.capture3("ruby", "-e", %(File.write(#{pid_file.inspect}, Process.pid.to_s); sleep 30)) }
       Timeout.timeout(20) { sleep 0.05 until File.exist?(pid_file) && !File.read(pid_file).empty? }
+      child = File.read(pid_file).to_i
 
-      expect([described_class.terminate_all, described_class.terminate_all]).to eq([true, false])
-      _, _, status = Timeout.timeout(5) { worker.value }
-      expect(status.termsig).to eq(Signal.list["TERM"])
+      worker.kill
+      worker.join
+
+      Timeout.timeout(5) { sleep 0.05 until gone?(child) }
     end
   end
 end

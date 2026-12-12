@@ -53,7 +53,7 @@ Ctrl+Z pauses the running tasks along with RWM, and `fg` (or SIGCONT) resumes th
 
 A signal that was ignored when RWM started stays ignored, so `nohup rwm run spec &` keeps running after you log out.
 
-Each task runs in its own process group, so signals from the terminal reach RWM, which passes them on; it does not depend on the signal reaching each task directly. Outside a task run, interrupting RWM (during bootstrap's `bundle install` or `rake bootstrap`, or while it probes packages) sends those processes SIGTERM and exits 130. Without a terminal, as in CI, the processes they started get it too. They get no SIGKILL afterwards, so one that ignores SIGTERM keeps running.
+Each task runs in its own process group, so signals from the terminal reach RWM, which passes them on; it does not depend on the signal reaching each task directly. Outside a task run, interrupting RWM (during bootstrap's `bundle install` or `rake bootstrap`, or while it probes packages) sends those processes SIGTERM and exits 130. Without a terminal, as in CI, the processes they started get it too. They get no SIGKILL afterwards, so one that ignores SIGTERM keeps running. Without a terminal those processes also sit in process groups of their own, so a SIGKILL sent to RWM's whole process group (as `timeout -k` does) does not reach them; GitHub Actions stops the whole process tree when a job is cancelled.
 
 ## Failure handling
 
