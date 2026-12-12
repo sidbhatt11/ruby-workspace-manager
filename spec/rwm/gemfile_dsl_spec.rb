@@ -11,7 +11,9 @@ RSpec.describe Rwm::GemfileDsl do
       root = dsl.rwm_workspace_root
       expect(root).to be_a(String)
       expect(root).not_to be_empty
-      expect(File.directory?(File.join(root, ".git"))).to be true
+      # .git is a file, not a directory, in a linked worktree or a submodule.
+      expect(File.exist?(File.join(root, ".git"))).to be true
+      expect(root).to eq(`git rev-parse --show-toplevel`.strip)
     end
 
     it "reads a non-ASCII root as UTF-8 when the locale encoding is US-ASCII (LC_ALL=C)" do
