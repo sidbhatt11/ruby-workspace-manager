@@ -102,7 +102,7 @@ This expands to:
 gem "auth", path: "/absolute/path/to/libs/auth"
 ```
 
-The workspace root is resolved via `git rev-parse --show-toplevel` in the current directory, so it works from anywhere inside the repository. Bundler invoked from outside the repository (for example with `BUNDLE_GEMFILE` pointing in) fails with `rwm: not inside a git repository` ([#48](https://github.com/sidbhatt11/ruby-workspace-manager/issues/48)). You can pass any extra options that `gem` accepts:
+The workspace root is the git repository that contains the Gemfile calling `rwm_lib`, so it does not matter where Bundler is run from: inside the repository, or outside it with `BUNDLE_GEMFILE` pointing in (cron jobs, Docker, editor tooling). You can pass any extra options that `gem` accepts:
 
 ```ruby
 rwm_lib "auth", require: false

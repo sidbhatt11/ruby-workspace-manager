@@ -34,10 +34,46 @@ RSpec.describe Rwm::GemfileDsl do
 
     it "raises when not inside a git repository" do
       fresh_dsl = Bundler::Dsl.new
-      allow(Open3).to receive(:capture3).with("git", "rev-parse", "--show-toplevel")
+      allow(Open3).to receive(:capture3).with("git", "-C", Dir.pwd, "rev-parse", "--show-toplevel")
         .and_return(["", "", instance_double(Process::Status, success?: false)])
 
       expect { fresh_dsl.rwm_workspace_root }.to raise_error(RuntimeError, /not inside a git repository/)
+    end
+  end
+
+  describe "a Gemfile evaluated from outside its repository (#48)" do
+    around do |example|
+      saved_root = Rwm.workspace_root
+      Rwm.workspace_root = nil
+      Dir.mktmpdir do |tmp|
+        @workspace = File.join(tmp, "workspace")
+        FileUtils.mkdir_p(File.join(@workspace, "libs", "core"))
+        FileUtils.mkdir_p(File.join(@workspace, "apps", "web"))
+        system("git", "init", "--quiet", @workspace)
+        @gemfile = File.join(@workspace, "apps", "web", "Gemfile")
+        File.write(@gemfile, "rwm_lib \"core\"\n")
+        @elsewhere = File.join(tmp, "elsewhere")
+        FileUtils.mkdir_p(@elsewhere)
+        example.run
+      end
+    ensure
+      Rwm.workspace_root = saved_root
+    end
+
+    def core_path_from(dir)
+      gemfile_dsl = Bundler::Dsl.new
+      Dir.chdir(dir) { gemfile_dsl.eval_gemfile(@gemfile) }
+      gemfile_dsl.dependencies.find { |dep| dep.name == "core" }.source.path.to_s
+    end
+
+    it "resolves libs/ against the Gemfile's repository when run outside any repository" do
+      expect(core_path_from(@elsewhere)).to eq(File.join(File.realpath(@workspace), "libs", "core"))
+    end
+
+    it "resolves libs/ against the Gemfile's repository when run inside a different one" do
+      system("git", "init", "--quiet", @elsewhere)
+
+      expect(core_path_from(@elsewhere)).to eq(File.join(File.realpath(@workspace), "libs", "core"))
     end
   end
 
