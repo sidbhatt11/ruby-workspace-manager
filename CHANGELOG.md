@@ -4,6 +4,8 @@ All notable changes to Ruby Workspace Manager are documented in this file.
 
 ## [Unreleased]
 
+## [0.6.7] - 2026-12-13
+
 ### Fixed
 - Exit code 130 for an interrupted command held only while tasks ran. Outside a task run, SIGTERM, SIGHUP or Ctrl+\\ (during bootstrap's `bundle install`, the task probes or graph building) killed RWM by the signal, so a CI job cancelled during `rwm bootstrap` exited 143, and the `bundle install` or probe it had started kept running. Those signals, and Ctrl+C, now exit 130 and send SIGTERM to bootstrap's `bundle install` and `rake bootstrap` and to the package probes, and without a terminal to what those started ([#62](https://github.com/sidbhatt11/ruby-workspace-manager/issues/62))
 - Shell completions now work when set up as documented. Bash completion returned nothing unless the separate bash-completion package was loaded (not the case on a stock macOS bash); it now works without it. Zsh completion was never registered: `compinit` only picks up files named `_*`, and the script was `rwm.zsh`. It is now `completions/_rwm`; update the `fpath` line in your `.zshrc` to `grep completions/_rwm` ([#59](https://github.com/sidbhatt11/ruby-workspace-manager/issues/59))
@@ -255,7 +257,8 @@ All notable changes to Ruby Workspace Manager are documented in this file.
 - CLI with `init`, `bootstrap`, `new`, `info`, `graph`, `check`, `list`, and `run` commands
 - Task shortcuts: `rwm test`, `rwm spec`, `rwm build`
 
-[Unreleased]: https://github.com/sidbhatt11/ruby-workspace-manager/compare/v0.6.6...HEAD
+[Unreleased]: https://github.com/sidbhatt11/ruby-workspace-manager/compare/v0.6.7...HEAD
+[0.6.7]: https://github.com/sidbhatt11/ruby-workspace-manager/compare/v0.6.6...v0.6.7
 [0.6.6]: https://github.com/sidbhatt11/ruby-workspace-manager/compare/v0.6.5...v0.6.6
 [0.6.5]: https://github.com/sidbhatt11/ruby-workspace-manager/compare/v0.6.4...v0.6.5
 [0.6.4]: https://github.com/sidbhatt11/ruby-workspace-manager/compare/v0.6.3...v0.6.4
