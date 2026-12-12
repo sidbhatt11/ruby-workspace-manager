@@ -70,6 +70,20 @@ RSpec.describe "Shell completions" do
     end
   end
 
+  # Without bash-completion, bash splits --base=main at the = (COMP_WORDBREAKS),
+  # as COMP_WORDS shows here; the words must be joined back to count positionals.
+  it "offers packages after --base=REF without bash-completion" do
+    skip "bash is not installed" unless system("which", "bash", out: File::NULL, err: File::NULL)
+
+    Dir.mktmpdir do |dir|
+      create_fixture_workspace(dir, packages: { auth: { type: :lib } })
+      driver = drivers["bash without bash-completion"]
+      code = driver[:code].sub("COMP_WORDS=(rwm info \"\")\nCOMP_CWORD=2", "COMP_WORDS=(rwm run --base = main spec \"\")\nCOMP_CWORD=6")
+
+      expect(complete_packages("bash", { script: driver[:script], code: code }, dir)).to eq(%w[auth])
+    end
+  end
+
   drivers.each do |name, driver|
     shell = driver.fetch(:shell, name)
 

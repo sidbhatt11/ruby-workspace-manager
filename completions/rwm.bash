@@ -39,10 +39,22 @@ _rwm() {
   if declare -F _init_completion >/dev/null; then
     _init_completion || return
   else
-    words=("${COMP_WORDS[@]}")
-    cword=$COMP_CWORD
-    cur="${COMP_WORDS[COMP_CWORD]}"
-    prev="${COMP_WORDS[COMP_CWORD-1]}"
+    # Bash splits words at = and : (COMP_WORDBREAKS), so --base=main arrives
+    # as three words; join them back, as _init_completion does.
+    words=()
+    cword=0
+    local i word
+    for ((i = 0; i < ${#COMP_WORDS[@]}; i++)); do
+      word="${COMP_WORDS[i]}"
+      if (( ${#words[@]} > 0 )) && [[ "$word" == "=" || "$word" == ":" || "${words[${#words[@]}-1]}" == *[=:] ]]; then
+        words[${#words[@]}-1]+="$word"
+      else
+        words+=("$word")
+      fi
+      (( i == COMP_CWORD )) && cword=$(( ${#words[@]} - 1 ))
+    done
+    cur="${words[cword]}"
+    prev="${words[cword-1]}"
   fi
 
   local commands="init bootstrap new info graph check list run affected cache help version"
