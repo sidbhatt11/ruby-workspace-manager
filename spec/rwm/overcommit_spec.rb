@@ -13,8 +13,10 @@ RSpec.describe Rwm::Overcommit do
         overcommit.setup
 
         config = YAML.safe_load(File.read(File.join(dir, ".overcommit.yml")))
-        expect(config["PrePush"]["CustomScript"]["enabled"]).to be true
-        expect(config["PostCommit"]["CustomScript"]["enabled"]).to be true
+        expect(config["PrePush"]["RwmCheck"]).to eq("enabled" => true, "command" => %w[bundle exec rwm check])
+        expect(config["PostCommit"]["RwmGraph"]).to eq(
+          "enabled" => true, "command" => %w[bundle exec rwm graph], "requires_files" => true, "include" => ["**/Gemfile"]
+        )
       end
     end
 
@@ -36,8 +38,10 @@ RSpec.describe Rwm::Overcommit do
         expect(config["PreCommit"]["RuboCop"]["enabled"]).to be true
         expect(config["PostCommit"]["BundleAudit"]["enabled"]).to be true
         # RWM hooks added
-        expect(config["PrePush"]["CustomScript"]["enabled"]).to be true
-        expect(config["PostCommit"]["CustomScript"]["enabled"]).to be true
+        expect(config["PrePush"]["RwmCheck"]).to eq("enabled" => true, "command" => %w[bundle exec rwm check])
+        expect(config["PostCommit"]["RwmGraph"]).to eq(
+          "enabled" => true, "command" => %w[bundle exec rwm graph], "requires_files" => true, "include" => ["**/Gemfile"]
+        )
       end
     end
 
@@ -52,7 +56,7 @@ RSpec.describe Rwm::Overcommit do
 
     def rwm_hooks_enabled?(yaml)
       config = YAML.safe_load(yaml)
-      %w[PrePush PostCommit].all? { |type| config.dig(type, "CustomScript", "enabled") == true }
+      config.dig("PrePush", "RwmCheck", "enabled") == true && config.dig("PostCommit", "RwmGraph", "enabled") == true
     end
 
     it "keeps the user's comments and layout when adding its hooks" do
@@ -78,26 +82,39 @@ RSpec.describe Rwm::Overcommit do
 
     it "leaves a file that already enables its hooks byte for byte" do
       Dir.mktmpdir do |dir|
-        original = "# keep\nPrePush:\n  CustomScript:\n    enabled: true\nPostCommit:\n  CustomScript:\n    enabled: true\n"
+        original = "# keep\nPrePush:\n  RwmCheck:\n    enabled: true\nPostCommit:\n  RwmGraph:\n    enabled: true\n"
 
         expect(setup_with(dir, original)).to eq(original)
       end
     end
 
-    it "leaves a CustomScript the user turned off alone and says what to add" do
+    # Before #58, rwm wrote CustomScript entries with no command, which
+    # Overcommit never ran.
+    it "adds working hooks next to the CustomScript entries an older rwm wrote" do
       Dir.mktmpdir do |dir|
-        original = "PrePush:\n  CustomScript:\n    enabled: false\n"
+        original = "# Added by rwm: runs rwm's PrePush hook script.\nPrePush:\n  CustomScript:\n    enabled: true\n"
+
+        result = setup_with(dir, original)
+
+        expect(rwm_hooks_enabled?(result)).to be true
+        expect(YAML.safe_load(result).dig("PrePush", "CustomScript")).to eq("enabled" => true)
+      end
+    end
+
+    it "leaves a hook the user turned off alone and says what to add" do
+      Dir.mktmpdir do |dir|
+        original = "PrePush:\n  RwmCheck:\n    enabled: false\n"
 
         result = nil
-        expect { result = setup_with(dir, original) }.to output(/PrePush.*CustomScript.*enabled: true/m).to_stderr
+        expect { result = setup_with(dir, original) }.to output(/PrePush.*RwmCheck.*enabled: true/m).to_stderr
 
         expect(result).to start_with(original)
-        expect(YAML.safe_load(result).dig("PrePush", "CustomScript", "enabled")).to be false
+        expect(YAML.safe_load(result).dig("PrePush", "RwmCheck", "enabled")).to be false
       end
     end
 
     it "leaves a section whose values are not mappings alone instead of crashing" do
-      ["PrePush:\n  CustomScript: true\n", "PrePush: true\n"].each do |original|
+      ["PrePush:\n  RwmCheck: true\n", "PrePush: true\n"].each do |original|
         Dir.mktmpdir do |dir|
           result = nil
           expect { result = setup_with(dir, original) }.to output(/PrePush/).to_stderr
@@ -119,49 +136,6 @@ RSpec.describe Rwm::Overcommit do
       end
     end
 
-    it "creates executable hook scripts" do
-      Dir.mktmpdir do |dir|
-        overcommit = described_class.new(dir)
-        allow(overcommit).to receive(:system).and_return(true)
-
-        overcommit.setup
-
-        pre_push = File.join(dir, ".git-hooks", "pre_push", "rwm_check")
-        post_commit = File.join(dir, ".git-hooks", "post_commit", "rwm_graph")
-
-        expect(File.exist?(pre_push)).to be true
-        expect(File.exist?(post_commit)).to be true
-        expect(File.executable?(pre_push)).to be true
-        expect(File.executable?(post_commit)).to be true
-      end
-    end
-
-    it "pre_push script runs rwm check" do
-      Dir.mktmpdir do |dir|
-        overcommit = described_class.new(dir)
-        allow(overcommit).to receive(:system).and_return(true)
-
-        overcommit.setup
-
-        content = File.read(File.join(dir, ".git-hooks", "pre_push", "rwm_check"))
-        expect(content).to include("bundle exec rwm check")
-      end
-    end
-
-    it "post_commit script rebuilds graph only on Gemfile changes" do
-      Dir.mktmpdir do |dir|
-        overcommit = described_class.new(dir)
-        allow(overcommit).to receive(:system).and_return(true)
-
-        overcommit.setup
-
-        content = File.read(File.join(dir, ".git-hooks", "post_commit", "rwm_graph"))
-        expect(content).to include("Gemfile")
-        expect(content).to include("bundle exec rwm graph")
-        expect(content).to include("git diff-tree")
-      end
-    end
-
     it "is idempotent — running twice produces the same result" do
       Dir.mktmpdir do |dir|
         overcommit = described_class.new(dir)
@@ -169,18 +143,15 @@ RSpec.describe Rwm::Overcommit do
 
         overcommit.setup
         first_config = File.read(File.join(dir, ".overcommit.yml"))
-        first_script = File.read(File.join(dir, ".git-hooks", "pre_push", "rwm_check"))
 
         overcommit.setup
         second_config = File.read(File.join(dir, ".overcommit.yml"))
-        second_script = File.read(File.join(dir, ".git-hooks", "pre_push", "rwm_check"))
 
         expect(first_config).to eq(second_config)
-        expect(first_script).to eq(second_script)
       end
     end
 
-    it "creates config and scripts even when overcommit install fails" do
+    it "writes the config even when overcommit install fails" do
       Dir.mktmpdir do |dir|
         overcommit = described_class.new(dir)
         allow(overcommit).to receive(:system).and_return(false)
@@ -189,8 +160,6 @@ RSpec.describe Rwm::Overcommit do
 
         expect(result).to be false
         expect(File.exist?(File.join(dir, ".overcommit.yml"))).to be true
-        expect(File.exist?(File.join(dir, ".git-hooks", "pre_push", "rwm_check"))).to be true
-        expect(File.exist?(File.join(dir, ".git-hooks", "post_commit", "rwm_graph"))).to be true
       end
     end
 
@@ -210,6 +179,20 @@ RSpec.describe Rwm::Overcommit do
           "bundle", "exec", "overcommit", "--sign",
           hash_including(chdir: dir)
         )
+      end
+    end
+
+    it "signs the config and both of its hooks once Overcommit is installed" do
+      Dir.mktmpdir do |dir|
+        overcommit = described_class.new(dir)
+        allow(overcommit).to receive(:system).and_return(true)
+
+        overcommit.setup
+
+        [[], ["pre-push"], ["post-commit"]].each do |hook|
+          expect(overcommit).to have_received(:system)
+            .with("bundle", "exec", "overcommit", "--sign", *hook, hash_including(chdir: dir))
+        end
       end
     end
 

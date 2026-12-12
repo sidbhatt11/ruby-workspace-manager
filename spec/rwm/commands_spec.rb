@@ -1283,7 +1283,7 @@ RSpec.describe "Commands" do
 
         expect(result).to eq(0)
         expect(stderr.string).to include("Could not install overcommit hooks")
-        expect(output.string).to include("Hook scripts and config created")
+        expect(output.string).to include("Hooks added to .overcommit.yml")
       end
     end
 

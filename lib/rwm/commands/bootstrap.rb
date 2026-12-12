@@ -45,7 +45,7 @@ module Rwm
           else
             $stderr.puts "  Warning: Could not install overcommit hooks."
             $stderr.puts "  Run `overcommit --install` manually after installing the overcommit gem."
-            puts "  Hook scripts and config created (will activate once overcommit is installed)."
+            puts "  Hooks added to .overcommit.yml (they activate once overcommit is installed)."
           end
         else
           puts "==> Installing git hooks..."

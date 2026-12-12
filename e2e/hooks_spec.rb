@@ -91,14 +91,10 @@ RSpec.describe "git hooks installed by bootstrap" do
     it "enables rwm's scripts in .overcommit.yml and keeps the user's comments" do
       config = File.read(File.join(@dir, ".overcommit.yml"))
 
-      expect(config).to include("# team settings: keep this comment", "PrePush:", "PostCommit:", "CustomScript:")
-      %w[pre_push/rwm_check post_commit/rwm_graph].each do |script|
-        expect(File.executable?(File.join(@dir, ".git-hooks", script))).to be(true), script
-      end
+      expect(config).to include("# team settings: keep this comment", "PrePush:", "PostCommit:", "RwmCheck:", "RwmGraph:")
     end
 
     it "post-commit, through Overcommit, rebuilds the graph when a commit changes a Gemfile" do
-      pending "#58: the CustomScript entries rwm writes have no command, so Overcommit never runs them"
       commit_all(@dir, "workspace")
       gemfile = File.join(@dir, "apps", "web", "Gemfile")
       File.write(gemfile, File.read(gemfile).sub('# rwm_lib "some_dependency"', 'rwm_lib "core"'))
@@ -109,7 +105,6 @@ RSpec.describe "git hooks installed by bootstrap" do
     end
 
     it "pre-push, through Overcommit, blocks a push that breaks the conventions" do
-      pending "#58: the CustomScript entries rwm writes have no command, so Overcommit never runs them"
       bare_remote(@dir)
       expect(E2E.run("git", "push", "--quiet", "origin", "main", dir: @dir).success?).to be true
 
