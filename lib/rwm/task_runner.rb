@@ -210,14 +210,14 @@ module Rwm
     # window would be hit, which needs a process id reused within KILL_AFTER.
     def stop_children(threads)
       deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + KILL_AFTER
-      until threads.none?(&:alive?) && groups_gone?(@signalled)
+      until threads.none?(&:alive?) && groups_gone?(stop_targets)
         break if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
 
         sleep 0.05
       end
-      return if threads.none?(&:alive?) && groups_gone?(@signalled)
+      return if threads.none?(&:alive?) && groups_gone?(stop_targets)
 
-      kill_groups(@signalled, "KILL")
+      kill_groups(stop_targets, "KILL")
       threads.each { |t| t.join(KILL_AFTER) }
     end
 
@@ -247,6 +247,13 @@ module Rwm
     # A task's group when it leads one, else the task itself.
     def target(pid)
       @grouped ? -pid : pid
+    end
+
+    # What the stop waits on and kills: every group sent SIGTERM (a group
+    # outlives its leader), or, for tasks in rwm's group, only the tasks not
+    # reaped yet, as a reaped task's pid may belong to someone else by now.
+    def stop_targets
+      @grouped ? @signalled : @children.values
     end
 
     def ready?(pkg, run_set, completed)

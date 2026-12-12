@@ -8,6 +8,13 @@ RSpec.describe "Running task processes" do
     Timeout.timeout(seconds) { sleep 0.05 until yield }
   end
 
+# rwm in a session of its own, with no controlling terminal, as in CI: it
+# gives tasks and children process groups of their own only then, so these
+# specs check the same thing whether or not they run from a terminal.
+def without_terminal(*command)
+  [RbConfig.ruby, "-e", "Process.setsid; exec(*ARGV)", *command]
+end
+
   def alive?(pid)
     Process.kill(0, pid)
     true
@@ -174,7 +181,7 @@ RSpec.describe "Running task processes" do
         pid_file = File.join(dir, "libs", "auth", "probe.pid")
         log = File.join(dir, "rwm.log")
         rwm_pid = Bundler.with_unbundled_env do
-          Process.spawn(RbConfig.ruby, "-I", BinHelper::LIB, BinHelper::BIN, "ping", "--no-cache",
+          Process.spawn(*without_terminal(RbConfig.ruby, "-I", BinHelper::LIB, BinHelper::BIN, "ping", "--no-cache"),
                         chdir: dir, out: log, err: log)
         end
         probe_pid = nil
@@ -202,7 +209,7 @@ RSpec.describe "Running task processes" do
           pid_file = hanging_probe_workspace(dir)
           log = File.join(dir, "rwm.log")
           rwm_pid = Bundler.with_unbundled_env do
-            Process.spawn(RbConfig.ruby, "-I", BinHelper::LIB, BinHelper::BIN, "ping", "--no-cache",
+            Process.spawn(*without_terminal(RbConfig.ruby, "-I", BinHelper::LIB, BinHelper::BIN, "ping", "--no-cache"),
                           chdir: dir, out: log, err: log)
           end
           probe_pid = nil
@@ -307,7 +314,7 @@ RSpec.describe "Running task processes" do
       command = [RbConfig.ruby, "-I", BinHelper::LIB, BinHelper::BIN, "ping", "--no-cache"]
       # exec keeps an ignored disposition, the way nohup hands it to rwm.
       command = [RbConfig.ruby, "-e", "trap(#{ignoring.inspect}, 'IGNORE'); exec(*ARGV)", *command] if ignoring
-      pid = Bundler.with_unbundled_env { Process.spawn(*command, chdir: dir, out: log, err: log) }
+      pid = Bundler.with_unbundled_env { Process.spawn(*without_terminal(*command), chdir: dir, out: log, err: log) }
       [pid, log]
     end
 
