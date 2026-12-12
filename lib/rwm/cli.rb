@@ -57,6 +57,7 @@ module Rwm
       out.sync = true
       $stdout = stdout_guard = OutputGuard.new(out)
       $stderr = stderr_guard = OutputGuard.new(err)
+      Subprocess.reset
       previous_traps = trap_stop_signals
       code = new(argv).run
       error = stdout_guard.unexpected_failure
@@ -68,6 +69,10 @@ module Rwm
       reason = error.is_a?(SystemCallError) ? SystemCallError.new(nil, error.errno).message : error.message
       stderr_guard.puts "rwm: writing to stdout failed (#{reason}); later output was dropped"
       code.zero? ? 1 : code
+    rescue Interrupt
+      # A signal after the command finished but before the traps are restored.
+      Subprocess.finish_stopping
+      130
     ensure
       previous_traps&.each { |signal, handler| Signal.trap(signal, handler || "DEFAULT") }
       $stdout = out if out
@@ -81,10 +86,9 @@ module Rwm
     STOP_SIGNALS = %w[INT TERM HUP QUIT].freeze
 
     def self.trap_stop_signals
-      handler = proc do
-        Subprocess.terminate_all
-        raise Interrupt
-      end
+      # Raises once: a second signal while rwm is stopping only signals the
+      # children again, so the stop runs to its end.
+      handler = proc { raise Interrupt if Subprocess.terminate_all }
       STOP_SIGNALS.to_h do |signal|
         previous = Signal.trap(signal, handler)
         Signal.trap(signal, "IGNORE") if previous == "IGNORE"

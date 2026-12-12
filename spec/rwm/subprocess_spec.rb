@@ -17,6 +17,44 @@ RSpec.describe Rwm::Subprocess do
     expect([out, err, status.exitstatus]).to eq(["out\n", "err\n", 3])
   end
 
+  before { described_class.reset }
+  after { described_class.reset }
+
+  # A child outside the terminal's foreground group is stopped when it reads
+  # the terminal (an ssh passphrase prompt during bundle install).
+  it "keeps the child in rwm's process group" do
+    out, = described_class.capture3("ruby", "-e", "print Process.getpgrp")
+
+    expect(out.to_i).to eq(Process.getpgrp)
+  end
+
+  it "starts nothing once rwm is stopping" do
+    described_class.terminate_all
+
+    out, err, status = described_class.capture3("ruby", "-e", "exit 0")
+
+    expect([out, err, status.success?]).to eq(["", "", false])
+  end
+
+  it "stops the child of a capture interrupted while it waits" do
+    Dir.mktmpdir do |dir|
+      pid_file = File.join(dir, "child.pid")
+      worker = Thread.new do
+        described_class.capture3("ruby", "-e", %(File.write(#{pid_file.inspect}, Process.pid.to_s); sleep 30))
+      rescue Interrupt
+        nil
+      end
+      Timeout.timeout(20) { sleep 0.05 until File.exist?(pid_file) && !File.read(pid_file).empty? }
+      child = File.read(pid_file).to_i
+
+      worker.raise(Interrupt)
+      worker.join
+      described_class.finish_stopping
+
+      expect(alive?(child)).to be false
+    end
+  end
+
   it "stops a running child after an interrupt, killing it when it ignores SIGTERM" do
     Dir.mktmpdir do |dir|
       pid_file = File.join(dir, "child.pid")

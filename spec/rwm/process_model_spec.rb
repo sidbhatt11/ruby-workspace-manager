@@ -167,6 +167,35 @@ RSpec.describe "Running task processes" do
       File.join(dir, "libs", "auth", "probe.pid")
     end
 
+    it "exits 130 when signalled twice, killing a probe that ignores SIGTERM" do
+      Dir.mktmpdir do |dir|
+        rakefile = %(trap("TERM") {}\nFile.write(File.join(__dir__, "probe.pid"), Process.pid.to_s)\nsleep 30\ntask(:ping) { }\n)
+        create_fixture_workspace(dir, packages: { auth: { type: :lib, rakefile_content: rakefile } })
+        pid_file = File.join(dir, "libs", "auth", "probe.pid")
+        log = File.join(dir, "rwm.log")
+        rwm_pid = Bundler.with_unbundled_env do
+          Process.spawn(RbConfig.ruby, "-I", BinHelper::LIB, BinHelper::BIN, "ping", "--no-cache",
+                        chdir: dir, out: log, err: log)
+        end
+        probe_pid = nil
+        begin
+          wait_until(30) { File.exist?(pid_file) && !File.read(pid_file).empty? }
+          probe_pid = File.read(pid_file).to_i
+
+          Process.kill("TERM", rwm_pid)
+          sleep 0.5
+          Process.kill("TERM", rwm_pid)
+          status = Timeout.timeout(15) { Process.wait2(rwm_pid).last }
+
+          expect(status.exitstatus).to eq(130), "#{status.inspect}\n#{File.read(log)}"
+          expect(File.read(log)).not_to include("Interrupt (Interrupt)")
+          wait_until(5) { !alive?(probe_pid) }
+        ensure
+          [rwm_pid, probe_pid].compact.each { |pid| Process.kill("KILL", pid) if alive?(pid) }
+        end
+      end
+    end
+
     %w[TERM HUP INT].each do |signal|
       it "exits 130 on SIG#{signal} and leaves no probe running" do
         Dir.mktmpdir do |dir|
