@@ -121,7 +121,7 @@ module Rwm
         end
       end
 
-      threads.each(&:join)
+      Subprocess.join_workers(threads)
     end
 
     # Discover cacheable task declarations by running `bundle exec rake rwm:cache_config`

@@ -75,6 +75,27 @@ RSpec.describe Rwm::Subprocess do
     end
   end
 
+  it "stops the children of a worker pool before an interrupt leaves join_workers" do
+    Dir.mktmpdir do |dir|
+      pid_file = File.join(dir, "child.pid")
+      workers = [Thread.new { described_class.capture3("ruby", "-e", %(File.write(#{pid_file.inspect}, Process.pid.to_s); sleep 30)) }]
+      Timeout.timeout(20) { sleep 0.05 until File.exist?(pid_file) && !File.read(pid_file).empty? }
+      child = File.read(pid_file).to_i
+      joiner = Thread.new do
+        described_class.join_workers(workers)
+      rescue Interrupt
+        :interrupted
+      end
+      sleep 0.2
+
+      joiner.raise(Interrupt)
+
+      expect(joiner.value).to eq(:interrupted)
+      expect(workers).to all(satisfy { |worker| !worker.alive? })
+      Timeout.timeout(5) { sleep 0.05 until gone?(child) }
+    end
+  end
+
   it "marks rwm as stopping, reporting the first time only" do
     expect([described_class.stop, described_class.stop]).to eq([true, false])
     expect(described_class.stopping?).to be true

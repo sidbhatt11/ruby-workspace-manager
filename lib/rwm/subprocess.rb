@@ -17,11 +17,12 @@ module Rwm
   #
   # The signal trap only marks rwm as stopping. Each child is signalled by the
   # capture3 that started it, from its ensure, which runs when the interrupt
-  # unwinds the main thread or when rwm's exit kills a worker thread. That
-  # thread is the only one that reaps the child, and it checks before
-  # signalling, so the pid, and the group it leads, cannot belong to anyone
-  # else yet. There is no SIGKILL afterwards: a child that ignores SIGTERM
-  # keeps running. Task runs have their own handling (TaskRunner).
+  # unwinds the main thread, or for a worker thread when its pool is killed on
+  # the way out (join_workers). That thread is the only one that reaps the
+  # child, and it checks before signalling, so the pid, and the group it leads,
+  # cannot belong to anyone else yet. There is no SIGKILL afterwards: a child
+  # that ignores SIGTERM keeps running. Task runs have their own handling
+  # (TaskRunner).
   module Subprocess
     # What capture3 returns, without starting anything, once rwm is stopping.
     STOPPED = Struct.new(:exitstatus) { def success? = false }.new(nil)
@@ -47,7 +48,11 @@ module Rwm
         group = !@terminal
         out_read, out_write = IO.pipe
         err_read, err_write = IO.pipe
-        pid = Process.spawn(*cmd, **opts, pgroup: group, in: File::NULL, out: out_write, err: err_write)
+        # Stored before the thread can be interrupted, so the ensure knows it.
+        Thread.handle_interrupt(Object => :never) do
+          pid = Process.spawn(*cmd, **opts, pgroup: group, in: File::NULL, out: out_write, err: err_write)
+        end
+        terminate(pid, group) if @stopped # a stop that began while it was being started
         out_write.close
         err_write.close
         out = Thread.new { read_all(out_read) }
@@ -60,6 +65,15 @@ module Rwm
         # stop it, unless it turns out to have exited after all.
         terminate(pid, group) if pid && status.nil? && unreaped?(pid)
         [out_read, out_write, err_read, err_write].each { |io| io.close if io && !io.closed? }
+      end
+
+      # Joins threads that call capture3. If the caller is interrupted, the
+      # threads are killed and joined first, so each one's ensure has sent its
+      # child SIGTERM before the interrupt goes on.
+      def join_workers(threads)
+        threads.each(&:join)
+      ensure
+        threads.each(&:kill).each(&:join)
       end
 
       # From a signal trap: marks rwm as stopping. True the first time, so the

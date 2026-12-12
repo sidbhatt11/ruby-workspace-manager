@@ -62,7 +62,7 @@ module Rwm
           end
         end
       end
-      workers.each(&:join)
+      Subprocess.join_workers(workers)
 
       packages.to_h { |pkg| [pkg.name, answers[pkg.name]] }
     end
