@@ -34,7 +34,16 @@ _rwm_complete_packages() {
 
 _rwm() {
   local cur prev words cword
-  _init_completion || return
+  # _init_completion comes from the bash-completion package, which a stock
+  # bash (macOS, minimal images) does not have.
+  if declare -F _init_completion >/dev/null; then
+    _init_completion || return
+  else
+    words=("${COMP_WORDS[@]}")
+    cword=$COMP_CWORD
+    cur="${COMP_WORDS[COMP_CWORD]}"
+    prev="${COMP_WORDS[COMP_CWORD-1]}"
+  fi
 
   local commands="init bootstrap new info graph check list run affected cache help version"
   local global_flags="--verbose --help --version"

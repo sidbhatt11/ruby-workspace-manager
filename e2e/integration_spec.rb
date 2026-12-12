@@ -85,7 +85,6 @@ RSpec.describe "documented integrations" do
 
   describe "shell completions, set up as documented" do
     it "bash: the source line completes package names" do
-      pending "#59: _rwm needs _init_completion from the bash-completion package"
       script = <<~BASH
         source "$(gem contents ruby_workspace_manager | grep rwm.bash)"
         cd #{@dir}
@@ -101,10 +100,9 @@ RSpec.describe "documented integrations" do
 
     it "zsh: the fpath and compinit lines register a completion for rwm" do
       skip "zsh is not installed" unless system("which zsh > /dev/null 2>&1")
-      pending "#59: compinit only registers files named _*, and the script is rwm.zsh"
 
       script = <<~ZSH
-        fpath=($(gem contents ruby_workspace_manager | grep completions/rwm.zsh | xargs dirname) $fpath)
+        fpath=($(gem contents ruby_workspace_manager | grep completions/_rwm | xargs dirname) $fpath)
         autoload -Uz compinit && compinit -u -d #{File.join(E2E.home, "zcompdump")}
         print -r -- "${_comps[rwm]:-none}"
       ZSH

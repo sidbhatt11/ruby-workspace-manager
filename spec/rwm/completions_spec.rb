@@ -21,8 +21,20 @@ RSpec.describe "Shell completions" do
         printf '%s\n' "${COMPREPLY[@]}"
       BASH
     },
+    # As on a stock bash (macOS, minimal images): no bash-completion package.
+    "bash without bash-completion" => {
+      shell: "bash",
+      script: File.join(completions_dir, "rwm.bash"),
+      code: <<~'BASH'
+        source "$1"
+        COMP_WORDS=(rwm info "")
+        COMP_CWORD=2
+        _rwm
+        printf '%s\n' "${COMPREPLY[@]}"
+      BASH
+    },
     "zsh" => {
-      script: File.join(completions_dir, "rwm.zsh"),
+      script: File.join(completions_dir, "_rwm"),
       code: <<~'ZSH'
         _describe() { print -l -- "${(@P)2}" }
         _arguments() { : }
@@ -58,8 +70,10 @@ RSpec.describe "Shell completions" do
     end
   end
 
-  drivers.each do |shell, driver|
-    describe shell do
+  drivers.each do |name, driver|
+    shell = driver.fetch(:shell, name)
+
+    describe name do
       before do
         skip "#{shell} is not installed" unless system("which", shell, out: File::NULL, err: File::NULL)
       end

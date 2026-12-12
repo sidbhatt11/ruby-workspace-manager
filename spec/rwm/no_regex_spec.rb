@@ -27,7 +27,7 @@ RSpec.describe "Regular expressions" do
   end
 
   it "are not used in the shell completions" do
-    offenders = %w[rwm.bash rwm.zsh].select { |name| File.read(File.join(root, "completions", name)).include?("=~") }
+    offenders = %w[rwm.bash _rwm].select { |name| File.read(File.join(root, "completions", name)).include?("=~") }
 
     expect(offenders).to be_empty
   end

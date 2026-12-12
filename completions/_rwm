@@ -1,7 +1,7 @@
 #compdef rwm
 # Zsh completion for rwm (Ruby Workspace Manager)
 # Add the completions directory to your fpath in .zshrc:
-#   fpath=($(gem contents ruby_workspace_manager | grep completions/rwm.zsh | xargs dirname) $fpath)
+#   fpath=($(gem contents ruby_workspace_manager | grep completions/_rwm | xargs dirname) $fpath)
 #   autoload -Uz compinit && compinit
 
 # Ask git, as rwm does: it handles worktrees and refuses repositories owned by

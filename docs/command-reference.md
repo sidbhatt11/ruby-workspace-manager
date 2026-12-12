@@ -75,7 +75,7 @@ source "$(gem contents ruby_workspace_manager | grep rwm.bash)"
 Add to `.zshrc` (before `compinit`):
 
 ```zsh
-fpath=($(gem contents ruby_workspace_manager | grep completions/rwm.zsh | xargs dirname) $fpath)
+fpath=($(gem contents ruby_workspace_manager | grep completions/_rwm | xargs dirname) $fpath)
 autoload -Uz compinit && compinit
 ```
 
