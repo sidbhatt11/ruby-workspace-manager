@@ -510,11 +510,13 @@ RSpec.describe Rwm::DependencyGraph do
     # must not make rwm wait.
     def hold_exclusive_lock(path)
       holder = IO.popen(["ruby", "-e", "File.open(ARGV[0], 'r') { |f| f.flock(File::LOCK_EX); puts 'locked'; $stdout.flush; sleep 30 }", path])
-      holder.gets
-      yield
-    ensure
-      Process.kill("TERM", holder.pid)
-      holder.close
+      begin
+        holder.gets
+        yield
+      ensure
+        Process.kill("TERM", holder.pid)
+        holder.close
+      end
     end
 
     it "loads without waiting while another process holds a lock on graph.json" do
