@@ -10,7 +10,10 @@
 #   require "rwm/rails"
 #   Rwm.require_libs
 
-require "rwm/gemfile"
+# Applications require this file on its own, without the rest of rwm; Rwm.debug
+# and the helpers it uses live in rwm.rb.
+require_relative "../rwm"
+require_relative "gemfile"
 
 module Rwm
   @libs_required = false

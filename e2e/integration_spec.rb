@@ -69,7 +69,6 @@ RSpec.describe "documented integrations" do
     end
 
     it "Rwm.require_libs loads every library the Gemfile resolved, transitive ones included" do
-      pending "#60: require_libs calls Rwm.debug, which rwm/rails does not load"
       result = in_web(%(require "rwm/rails"; Rwm.require_libs; puts [Auth.answer, Core.answer].join(",")))
 
       expect(result.success?).to be(true), result.to_s
