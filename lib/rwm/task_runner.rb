@@ -17,6 +17,10 @@ module Rwm
     # How long tasks get to exit after SIGTERM before they are killed.
     KILL_AFTER = 2
 
+    # Each task runs in its own process group, so signals from the terminal
+    # reach rwm alone; these stop the run, and rwm stops the tasks itself.
+    STOP_SIGNALS = %w[INT TERM HUP QUIT].freeze
+
     attr_reader :results
 
     def initialize(graph, packages: nil, buffered: false, concurrency: Etc.nprocessors)
@@ -30,6 +34,8 @@ module Rwm
       @mutex = Mutex.new
       # package name => pid of its task, which leads its own process group
       @children = {}
+      # every process group sent SIGTERM during a stop, killed after KILL_AFTER
+      @signalled = []
     end
 
     # Run a shell command in each package using DAG scheduling.
@@ -64,8 +70,8 @@ module Rwm
 
     private
 
-    # Owns the INT and TERM traps and restores them on the way out, so nothing
-    # that raises before they are installed can reset the caller's handlers.
+    # Owns the signal traps and restores them on the way out, so nothing that
+    # raises before they are installed can reset the caller's handlers.
     def schedule(package_names, &command_proc)
       pending = @packages.dup
       completed = Set.new
@@ -76,15 +82,21 @@ module Rwm
       mutex = Mutex.new
       condition = ConditionVariable.new
 
-      # Each task runs in its own process group, so a terminal's Ctrl+C reaches
-      # rwm alone. Stop the tasks ourselves: SIGTERM now, SIGKILL later for any
-      # that ignore it. The trap only signals; it cannot take a mutex.
+      # Traps only signal: they cannot take a mutex. Stopping is SIGTERM now and
+      # SIGKILL later for anything that ignores it (see #stop_children).
       interrupt = proc do
         @interrupted = true
         signal_children("TERM")
       end
-      previous_int = Signal.trap("INT", interrupt)
-      previous_term = Signal.trap("TERM", interrupt)
+      # Ctrl+Z: pause the tasks, then pause rwm itself; resume them together.
+      suspend = proc do
+        signal_children("STOP")
+        Process.kill("STOP", Process.pid)
+      end
+      resume = proc { signal_children("CONT") }
+      previous_traps = STOP_SIGNALS.to_h { |sig| [sig, Signal.trap(sig, interrupt)] }
+      previous_traps["TSTP"] = Signal.trap("TSTP", suspend)
+      previous_traps["CONT"] = Signal.trap("CONT", resume)
 
       done = false
       until done
@@ -162,26 +174,44 @@ module Rwm
 
       @results
     ensure
-      Signal.trap("INT", previous_int || "DEFAULT")
-      Signal.trap("TERM", previous_term || "DEFAULT")
+      previous_traps&.each { |sig, handler| Signal.trap(sig, handler || "DEFAULT") }
     end
 
-    # Waits for interrupted tasks to exit, killing any still running after
-    # KILL_AFTER seconds.
+    # Gives stopped tasks KILL_AFTER seconds, then kills every process group
+    # that was sent SIGTERM. A group's processes can outlive its worker thread
+    # (a helper that ignores SIGTERM and closed the task's output), so the kill
+    # does not depend on the threads. A group already gone gets ESRCH; one gone
+    # and replaced by a new group under the same id within the window would be
+    # hit, which needs a process id to be reused within KILL_AFTER seconds.
     def stop_children(threads)
       deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + KILL_AFTER
       threads.each { |t| t.join([deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC), 0].max) }
-      return if threads.none?(&:alive?)
+      sleep([deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC), 0].max) unless groups_gone?(@signalled)
 
-      signal_children("KILL")
+      kill_groups(@signalled, "KILL")
       threads.each { |t| t.join(KILL_AFTER) }
     end
 
     def signal_children(signal)
-      @children.values.each do |pid|
-        Process.kill(signal, -pid)
+      groups = @children.values
+      @signalled.concat(groups) if signal == "TERM"
+      kill_groups(groups, signal)
+    end
+
+    def kill_groups(groups, signal)
+      groups.each do |pgid|
+        Process.kill(signal, -pgid)
       rescue Errno::ESRCH, Errno::EPERM
         nil
+      end
+    end
+
+    def groups_gone?(groups)
+      groups.none? do |pgid|
+        Process.kill(0, -pgid)
+        true
+      rescue Errno::ESRCH, Errno::EPERM
+        false
       end
     end
 
@@ -197,22 +227,29 @@ module Rwm
     # Streams the task's output line by line as it arrives (unless buffered),
     # prefixed with the package name, and keeps it for the result. Output is
     # handled as bytes, so text in any encoding passes through untouched.
+    #
+    # The task leads its own process group. It is reaped only after its output
+    # closes: until then it stays a zombie at worst, which keeps its pid, and so
+    # the group id rwm signals, from being reused by an unrelated process.
     def run_single(pkg, &command_proc)
       cmd = command_proc.call(pkg)
       prefix = "[#{pkg.name}] ".b
       output = +"".b
+      pid = status = out_read = out_write = err_read = err_write = nil
       Rwm.debug("running: #{cmd.join(' ')} in #{pkg.path}")
 
-      status = Open3.popen3(Rwm.bundle_env(pkg.path), *cmd, chdir: pkg.path, pgroup: true) do |stdin, stdout, stderr, wait|
-        @children[pkg.name] = wait.pid
-        signal_children("TERM") if @interrupted
-        stdin.close
-        readers = [stdout, stderr].map { |io| Thread.new { pump(io, prefix, output) } }
-        readers.each(&:join)
-        wait.value
-      ensure
-        @children.delete(pkg.name)
-      end
+      out_read, out_write = IO.pipe
+      err_read, err_write = IO.pipe
+      pid = Process.spawn(Rwm.bundle_env(pkg.path), *cmd, chdir: pkg.path, pgroup: true,
+                          in: File::NULL, out: out_write, err: err_write)
+      out_write.close
+      err_write.close
+      @children[pkg.name] = pid
+      signal_children("TERM") if @interrupted
+
+      readers = [out_read, err_read].map { |io| Thread.new { pump(io, prefix, output) } }
+      readers.each(&:join)
+      _, status = Process.wait2(pid)
       output = Rwm.utf8(output)
 
       print_buffered_output(pkg.name, output, status.success?) if @buffered
@@ -223,6 +260,10 @@ module Rwm
         status: status.success? ? :passed : :failed,
         output: output
       )
+    ensure
+      @children.delete(pkg.name)
+      [out_read, out_write, err_read, err_write].each { |io| io.close if io && !io.closed? }
+      Process.detach(pid) if pid && status.nil?
     end
 
     def pump(io, prefix, output)

@@ -47,9 +47,11 @@ rwm run spec --buffered
 
 ## Stopping a run
 
-Ctrl+C, or SIGTERM sent to the `rwm` process (as CI systems do when a job is cancelled), stops the run. RWM sends SIGTERM to every running task, including the processes those tasks started; any still running after 2 seconds get SIGKILL. No new packages start, and RWM exits 130.
+Ctrl+C, Ctrl+\\, closing the terminal, or SIGTERM sent to the `rwm` process (as CI systems do when a job is cancelled) stops the run. RWM sends SIGTERM to every running task, including the processes those tasks started; any still running after 2 seconds get SIGKILL. No new packages start, and RWM exits 130.
 
-Each task runs in its own process group, so a terminal's Ctrl+C reaches RWM, which then stops the tasks; it does not depend on the signal reaching each task directly.
+Ctrl+Z pauses the running tasks along with RWM, and `fg` (or SIGCONT) resumes them together.
+
+Each task runs in its own process group, so signals from the terminal reach RWM, which passes them on; it does not depend on the signal reaching each task directly.
 
 ## Failure handling
 
