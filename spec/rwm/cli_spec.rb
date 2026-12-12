@@ -133,21 +133,59 @@ RSpec.describe Rwm::CLI do
     end
   end
 
-  describe "when the terminal is gone" do
-    it "still exits 130 on an interrupt when the message cannot be written" do
-      broken = Object.new
-      def broken.puts(*) = raise(Errno::EIO)
-      def broken.write(*) = raise(Errno::EIO)
-      allow_any_instance_of(described_class).to receive(:parse_global_flags) { raise Interrupt }
+  describe "when output cannot be written" do
+    def failing_stream(error)
+      stream = Object.new
+      %i[write print puts printf putc flush].each do |name|
+        stream.define_singleton_method(name) { |*| raise error }
+      end
+      stream.define_singleton_method(:sync=) { |_| nil }
+      stream
+    end
 
-      $stderr = broken
+    [Errno::EIO, Errno::EBADF, Errno::ENXIO].each do |error|
+      it "still exits 130 on an interrupt when stderr raises #{error}" do
+        allow_any_instance_of(described_class).to receive(:parse_global_flags) { raise Interrupt }
+
+        $stderr = failing_stream(error)
+        begin
+          code = described_class.run(["list"])
+        ensure
+          $stderr = STDERR
+        end
+
+        expect(code).to eq(130)
+      end
+    end
+
+    it "keeps the command's exit code and says on stderr when stdout fails for another reason (a full disk)" do
+      err = StringIO.new
+      $stdout = failing_stream(Errno::ENOSPC.new("@ rb_sys_fail_on_write - <STDOUT>"))
+      $stderr = err
       begin
-        code = described_class.run(["list"])
+        code = described_class.run(["--version"])
       ensure
+        $stdout = STDOUT
         $stderr = STDERR
       end
 
-      expect(code).to eq(130)
+      expect(code).to eq(0)
+      expect(err.string).to eq("rwm: writing to stdout failed (No space left on device); later output was dropped\n")
+    end
+
+    it "says nothing when stdout fails because its reader went away" do
+      err = StringIO.new
+      $stdout = failing_stream(Errno::EPIPE)
+      $stderr = err
+      begin
+        code = described_class.run(["--version"])
+      ensure
+        $stdout = STDOUT
+        $stderr = STDERR
+      end
+
+      expect(code).to eq(0)
+      expect(err.string).to be_empty
     end
   end
 

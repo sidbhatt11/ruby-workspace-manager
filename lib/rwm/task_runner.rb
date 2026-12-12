@@ -296,6 +296,8 @@ module Rwm
       end
     end
 
+    # Never stops reading because printing failed: a task blocked on a full
+    # pipe would never finish.
     def pump(io, prefix, output)
       io.binmode
       io.each_line do |line|
@@ -303,10 +305,16 @@ module Rwm
         text << "\n" unless text.end_with?("\n")
         @mutex.synchronize do
           output << text
-          $stdout.print(text) unless @buffered
+          print_line(text) unless @buffered
         end
       end
     rescue IOError
+      nil
+    end
+
+    def print_line(text)
+      $stdout.print(text)
+    rescue SystemCallError, IOError
       nil
     end
 

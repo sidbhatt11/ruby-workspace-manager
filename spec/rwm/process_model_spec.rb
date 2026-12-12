@@ -131,6 +131,33 @@ RSpec.describe "Running task processes" do
     end
   end
 
+  describe "when writing a task's output fails" do
+    it "keeps draining the task, so a task writing more than a pipe holds still finishes" do
+      Dir.mktmpdir do |dir|
+        create_fixture_workspace(dir, packages: { auth: { type: :lib } })
+        workspace = Rwm::Workspace.find(dir)
+        graph = Rwm::DependencyGraph.build(workspace)
+        runner = Rwm::TaskRunner.new(graph, packages: workspace.packages)
+        closed = Object.new
+        def closed.print(*) = raise(IOError, "closed stream")
+        def closed.write(*) = raise(IOError, "closed stream")
+        def closed.flush = nil
+
+        $stdout = closed
+        begin
+          Timeout.timeout(30) do
+            runner.run_command { |_pkg| ["ruby", "-e", "5000.times { puts 'x' * 100 }"] }
+          end
+        ensure
+          $stdout = STDOUT
+        end
+
+        expect(runner.results.first.status).to eq(:passed), runner.results.first.output[0, 300]
+        expect(runner.results.first.output.lines.size).to eq(5000)
+      end
+    end
+  end
+
   describe "process tracking" do
     it "keeps a finished task's pid reserved while something it started still holds its output" do
       Dir.mktmpdir do |dir|
