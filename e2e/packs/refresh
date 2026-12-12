@@ -7,7 +7,9 @@
 #   e2e/packs/refresh
 
 require "bundler"
+require "fileutils"
 require "tmpdir"
+require_relative "checksums"
 
 # CI (x86_64 Linux), both kinds of Mac, and source gems for whatever has no
 # prebuilt gem for the Ruby in use (prism on Ruby 3.2).
@@ -24,5 +26,10 @@ Dir.mktmpdir do |bundle_path|
   # Bundler adds the platforms it considers common; keep only the ones above.
   extra = Bundler::LockfileParser.new(File.read(lockfile)).platforms.map(&:to_s) - PLATFORMS
   run.call("bundle", "lock", "--remove-platform", *extra) unless extra.empty?
+  # bundle cache reuses any .gem already present without checking it, so
+  # every gem is downloaded again.
+  FileUtils.rm_f(Dir[File.join(E2EPacks::CACHE, "*.gem")])
   run.call("bundle", "cache", "--all-platforms", "--no-install")
 end
+
+E2EPacks.verify!

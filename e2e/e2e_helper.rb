@@ -16,6 +16,7 @@ require "rubygems/package"
 require "tmpdir"
 require "json"
 require "zlib"
+require_relative "packs/checksums"
 
 module E2E
   ROOT = File.expand_path("..", __dir__)
@@ -56,6 +57,7 @@ module E2E
         "GEM_HOME" => @gem_home,
         "GEM_PATH" => @gem_home,
         "GEMRC" => File::NULL,
+        "GEM_SPEC_CACHE" => File.join(@home, "spec-cache"),
         "PATH" => "#{File.join(@gem_home, "bin")}:#{ENV.fetch("PATH")}",
         "BUNDLE_MIRROR__HTTPS://RUBYGEMS__ORG/" => "file://#{@mirror}",
         "BUNDLE_USER_HOME" => File.join(@home, "bundle-home"),
@@ -88,8 +90,9 @@ module E2E
     private
 
     # A static rubygems index (the full index Bundler reads from a file://
-    # source) over the packs.
+    # source) over the packs, once they match their lockfile's checksums.
     def build_mirror
+      E2EPacks.verify!
       quick = File.join(@mirror, "quick", "Marshal.4.8")
       FileUtils.mkdir_p([File.join(@mirror, "gems"), quick])
       tuples = Dir[File.join(PACKS, "*.gem")].map do |path|

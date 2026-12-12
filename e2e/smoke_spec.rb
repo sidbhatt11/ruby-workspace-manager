@@ -11,6 +11,13 @@ RSpec.describe "the installed rwm" do
     expect(expect_ok(rwm("version", dir: E2E.home)).out).to eq("rwm #{version}\n")
   end
 
+  it "runs commands with none of the caller's Bundler settings" do
+    seen = E2E.run!("env", dir: E2E.home).out.lines.map { |line| line.split("=", 2).first }
+
+    expect(seen.select { |key| key.start_with?("BUNDLE_", "BUNDLER_") })
+      .to contain_exactly("BUNDLE_MIRROR__HTTPS://RUBYGEMS__ORG/", "BUNDLE_USER_HOME")
+  end
+
   it "initialises a workspace offline" do
     dir = new_repo
     expect_ok(rwm("init", dir: dir))

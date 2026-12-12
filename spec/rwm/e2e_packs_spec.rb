@@ -2,6 +2,7 @@
 
 require "spec_helper"
 require "rubygems/package"
+require_relative "../../e2e/packs/checksums"
 
 # The end-to-end suite bundles offline from e2e/packs, on every Ruby rwm
 # supports. A refresh that drops a gem or picks a version too new for the
@@ -12,10 +13,8 @@ RSpec.describe "e2e/packs" do
   oldest_ruby = Gem::Specification.load(File.join(root, "ruby_workspace_manager.gemspec"))
                                   .required_ruby_version.requirements.first.last
 
-  it "has every gem the packs lockfile resolves to" do
-    lock = Bundler::LockfileParser.new(File.read(File.join(root, "e2e", "packs", "Gemfile.lock")))
-
-    expect(packs.map(&:name).uniq).to match_array(lock.specs.map(&:name).uniq)
+  it "has exactly the gems its lockfile lists, each matching the lockfile's checksum" do
+    expect(E2EPacks.problems).to be_empty
   end
 
   it "has, for every gem, a build that installs on the oldest Ruby rwm supports (#{oldest_ruby})" do
