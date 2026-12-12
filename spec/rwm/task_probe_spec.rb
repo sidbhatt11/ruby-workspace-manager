@@ -44,6 +44,43 @@ RSpec.describe Rwm::TaskProbe do
       end
     end
 
+    it "finds a task that a rule would create" do
+      Dir.mktmpdir do |dir|
+        pkg = package_with_rakefile(dir, "rule \".o\" => \".c\" do |t|; end\n")
+        File.write(File.join(pkg.path, "foo.c"), "")
+
+        expect(described_class.task_defined?(pkg.path, "foo.o")).to be true
+        expect(described_class.task_defined?(pkg.path, "bar.o")).to be false
+      end
+    end
+
+    it "does not count a path that merely exists as a task" do
+      Dir.mktmpdir do |dir|
+        pkg = package_with_rakefile(dir, "task :lint do; end\n")
+        FileUtils.mkdir_p(File.join(pkg.path, "spec"))
+
+        expect(described_class.task_defined?(pkg.path, "spec")).to be false
+      end
+    end
+
+    it "answers despite output from the Rakefile that is not valid UTF-8" do
+      Dir.mktmpdir do |dir|
+        rakefile = "# encoding: iso-8859-1\nputs \"caf\\xE9\"\ndesc \"caf\\xE9\"\ntask :spec do; end\n".b
+        pkg = package_with_rakefile(dir, rakefile)
+
+        expect(described_class.task_defined?(pkg.path, "spec")).to be true
+      end
+    end
+
+    it "returns nil instead of raising when bundle cannot be started" do
+      Dir.mktmpdir do |dir|
+        pkg = package_with_rakefile(dir, "task :spec do; end\n")
+        allow(Open3).to receive(:capture3).and_raise(Errno::ENOENT, "bundle")
+
+        expect(described_class.task_defined?(pkg.path, "spec")).to be_nil
+      end
+    end
+
     it "returns nil when the Rakefile cannot be loaded" do
       Dir.mktmpdir do |dir|
         pkg = package_with_rakefile(dir, "raise 'broken Rakefile'\n")

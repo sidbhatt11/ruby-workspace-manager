@@ -4,27 +4,43 @@ require "etc"
 require "open3"
 
 module Rwm
-  # Asks rake whether a directory's Rakefile defines a task. Uses -A because
-  # plain -T lists only tasks with a description, and reads stdout because
-  # rake -T exits 0 whether or not anything matches.
+  # Asks rake whether a directory's Rakefile defines a task. The Rakefile is
+  # loaded and the name resolved through rake itself, so undescribed tasks,
+  # namespaced tasks, file tasks and rule matches all count, but a path that
+  # merely exists does not: `rake spec` with a spec/ directory and no task
+  # silently succeeds, and rwm must not report that as a pass.
   module TaskProbe
-    # true or false; nil when rake could not load the Rakefile, so the caller
-    # can run the task and let the failure show.
+    SCRIPT = <<~'RUBY'
+      require "rake"
+      app = Rake.application
+      app.init("rake", [])
+      app.load_rakefile
+      name = ARGV.fetch(0)
+      found = !!(app.lookup(name) || app.enhance_with_matching_rule(name))
+      $stdout.write("\nRWM_TASK_PROBE=#{found}\n")
+    RUBY
+
+    # Matched as bytes, so nothing the Rakefile prints can confuse or break it.
+    ANSWER = /^RWM_TASK_PROBE=(true|false)$/n
+
+    # true or false; nil when there is no answer (the Rakefile failed to load,
+    # bundler could not start), so the caller can run the task and let the
+    # failure show.
     def self.task_defined?(dir, task)
-      name = without_args(task)
       out, _, status = Open3.capture3(
-        Rwm.bundle_env(dir), "bundle", "exec", "rake", "-s", "-AT", "\\A#{Regexp.escape(name)}\\z",
+        Rwm.bundle_env(dir), "bundle", "exec", "ruby", "-e", SCRIPT, "--", without_args(task),
         chdir: dir
       )
       return nil unless status.success?
 
-      Rwm.utf8(out).each_line.any? do |line|
-        word, listed = line.split
-        word == "rake" && listed && without_args(listed) == name
-      end
+      answer = out.b[ANSWER, 1]
+      answer && answer == "true"
+    rescue StandardError => e
+      Rwm.debug("task probe in #{dir}: #{e.class}: #{e.message}")
+      nil
     end
 
-    # "seed[10]" on the command line, "seed[count]" in rake's listing.
+    # "seed[10]" on the command line names the task "seed".
     def self.without_args(task)
       task.sub(/\[.*\]\z/, "")
     end
