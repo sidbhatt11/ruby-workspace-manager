@@ -30,7 +30,11 @@ module Rwm
         dir = type == "lib" ? "libs" : "apps"
         pkg_path = File.join(workspace.root, dir, name)
 
-        raise PackageExistsError, name if File.directory?(pkg_path)
+        raise PackageExistsError, "#{dir}/#{name}" if File.directory?(pkg_path)
+
+        # A lib and an app cannot share a name: the workspace would refuse it.
+        existing = workspace.packages.find { |pkg| pkg.name == name }
+        raise PackageExistsError, existing.relative_path(workspace.root) if existing
 
         scaffold(pkg_path, name, type)
         update_vscode_workspace(workspace)

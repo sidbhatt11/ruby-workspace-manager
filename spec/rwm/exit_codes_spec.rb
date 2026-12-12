@@ -76,6 +76,23 @@ RSpec.describe "rwm exit codes" do
     end
   end
 
+  it "reports an unexpected error cleanly from a command that loads no option parser" do
+    Dir.mktmpdir do |dir|
+      ws = workspace(dir, auth: { type: :lib })
+      libs = File.join(ws, "libs")
+      File.chmod(0o000, libs)
+      begin
+        code, err = rwm("list", dir: ws)
+      ensure
+        File.chmod(0o755, libs)
+      end
+
+      expect(code).to eq(1)
+      expect(err).to start_with("Error:")
+      expect(err).not_to include("NameError")
+    end
+  end
+
   it "matches the table in the command reference" do
     reference = File.read(File.expand_path("../../docs/command-reference.md", __dir__))
     codes = {

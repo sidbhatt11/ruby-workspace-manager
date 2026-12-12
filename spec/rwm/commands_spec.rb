@@ -287,6 +287,16 @@ RSpec.describe "Commands" do
       end
     end
 
+    it "refuses a name another package already uses, in libs or apps" do
+      with_workspace(packages: { core: { type: :lib } }) do
+        $stdout = StringIO.new
+        expect { described_class.new(["app", "core"]).run }.to raise_error(Rwm::PackageExistsError, %r{libs/core})
+        $stdout = STDOUT
+
+        expect(File.exist?("apps/core")).to be false
+      end
+    end
+
     context "with --test=minitest" do
       it "scaffolds with minitest infrastructure" do
         with_workspace do

@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+# The rescue for OptionParser::ParseError is evaluated for every error, so the
+# constant must exist even when the command that ran never loaded optparse.
+require "optparse"
+
 module Rwm
   class CLI
     COMMANDS = {
