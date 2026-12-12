@@ -56,6 +56,11 @@ jobs:
           ruby-version: ${{ matrix.ruby-version }}
           bundler-cache: true
 
+      # The zsh completion specs skip when zsh is missing, and the runner image
+      # does not include it.
+      - name: Install zsh
+        run: sudo apt-get install -y --no-install-recommends zsh
+
       - name: Run specs
         run: bundle exec rspec
 

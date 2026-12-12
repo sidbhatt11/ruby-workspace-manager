@@ -56,10 +56,10 @@ RSpec.describe Rwm::TaskRunner do
         pkg = workspace.find_package("auth")
         parent_lockfile = File.join(dir, "parent.lock")
 
+        runner = described_class.new(graph, packages: [pkg])
         original = ENV["BUNDLE_LOCKFILE"]
         ENV["BUNDLE_LOCKFILE"] = parent_lockfile
         begin
-          runner = described_class.new(graph, packages: [pkg])
           runner.run_command { |p| ["ruby", "-e", "puts ENV['BUNDLE_LOCKFILE'].inspect"] }
         ensure
           ENV["BUNDLE_LOCKFILE"] = original
