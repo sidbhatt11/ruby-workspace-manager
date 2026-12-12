@@ -1,0 +1,12 @@
+# frozen_string_literal: true
+
+# Every gem the end-to-end suite installs, so it can bundle offline: what
+# `rwm new` and `rwm init` scaffold, rwm's own runtime dependency, and
+# Overcommit for the hooks scenario. Refresh with e2e/packs/refresh.
+source "https://rubygems.org"
+
+gem "minitest"
+gem "overcommit"
+gem "rake"
+gem "rspec"
+gem "tsort"

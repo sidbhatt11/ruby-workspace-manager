@@ -1,0 +1,28 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Re-resolves the end-to-end packs to the newest versions and rewrites
+# vendor/cache. Needs the network; the end-to-end suite itself does not.
+#
+#   e2e/packs/refresh
+
+require "bundler"
+require "tmpdir"
+
+# CI (x86_64 Linux), both kinds of Mac, and source gems for whatever has no
+# prebuilt gem for the Ruby in use (prism on Ruby 3.2).
+PLATFORMS = %w[ruby x86_64-linux-gnu arm64-darwin x86_64-darwin].freeze
+
+dir = __dir__
+lockfile = File.join(dir, "Gemfile.lock")
+
+Dir.mktmpdir do |bundle_path|
+  env = { "BUNDLE_GEMFILE" => File.join(dir, "Gemfile"), "BUNDLE_LOCKFILE" => nil, "BUNDLE_PATH" => bundle_path }
+  run = ->(*cmd) { system(env, *cmd, chdir: dir) || abort("failed: #{cmd.join(" ")}") }
+
+  run.call("bundle", "lock", "--update", "--add-platform", *PLATFORMS)
+  # Bundler adds the platforms it considers common; keep only the ones above.
+  extra = Bundler::LockfileParser.new(File.read(lockfile)).platforms.map(&:to_s) - PLATFORMS
+  run.call("bundle", "lock", "--remove-platform", *extra) unless extra.empty?
+  run.call("bundle", "cache", "--all-platforms", "--no-install")
+end

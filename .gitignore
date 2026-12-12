@@ -36,3 +36,7 @@ Gemfile.lock
 
 ## Claude Code worktrees
 .claude/worktrees/
+
+## E2E offline gem mirror (e2e/packs): committed on purpose
+!/e2e/packs/Gemfile.lock
+!/e2e/packs/vendor/cache/*.gem
