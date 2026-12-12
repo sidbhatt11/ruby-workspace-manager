@@ -288,7 +288,15 @@ RSpec.describe "Commands" do
         end
       end
 
-      it "falls back to a placeholder RubyGems accepts when git knows no author" do
+      it "falls back to the placeholder when git's name is not valid UTF-8, and leaves no half-built package" do
+      with_workspace do |dir|
+        system("git", "-C", dir, "config", "user.name", "Jos\xE9".b)
+
+        expect(scaffold_gemspec("lib", "latin").authors).to eq(["Your name"])
+      end
+    end
+
+    it "falls back to a placeholder RubyGems accepts when git knows no author" do
         with_workspace do
           env = { "GIT_CONFIG_GLOBAL" => File::NULL, "GIT_CONFIG_NOSYSTEM" => "1" }
           saved = env.keys.to_h { |key| [key, ENV.fetch(key, nil)] }

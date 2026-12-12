@@ -76,11 +76,13 @@ module Rwm
       end
 
       def scaffold(pkg_path, name, type)
+        # Worked out before anything is written, so nothing below can fail halfway.
+        author = git_author(File.dirname(pkg_path))
         source_dir = type == "lib" ? "lib" : "app"
         FileUtils.mkdir_p(File.join(pkg_path, source_dir, name))
 
         write_gemfile(pkg_path, name)
-        write_gemspec(pkg_path, name, type)
+        write_gemspec(pkg_path, name, type, author)
         write_rakefile(pkg_path, name)
         write_entry_file(pkg_path, name, type)
 
@@ -126,20 +128,23 @@ module Rwm
       # RubyGems refuses an author or summary that starts with TODO or FIXME
       # when it validates a gemspec, which Ruby 3.2's Bundler does on every
       # bundle install. The author is the one git knows, as `bundle gem` does.
-      def author(pkg_path)
-        name, _, status = Open3.capture3("git", "-C", pkg_path, "config", "user.name")
-        name = Rwm.utf8(name).strip
-        status.success? && !name.empty? ? name : "Your name"
+      def git_author(dir)
+        name, _, status = Open3.capture3("git", "-C", dir, "config", "user.name")
+        name = Rwm.utf8(name)
+        return "Your name" unless status.success? && name.valid_encoding?
+
+        name = name.strip
+        name.empty? ? "Your name" : name
       end
 
-      def write_gemspec(pkg_path, name, type)
+      def write_gemspec(pkg_path, name, type, author)
         lines = [
           '# frozen_string_literal: true',
           '',
           'Gem::Specification.new do |spec|',
           "  spec.name = \"#{name}\"",
           '  spec.version = "0.1.0"',
-          "  spec.authors = [#{author(pkg_path).inspect}]",
+          "  spec.authors = [#{author.inspect}]",
           "  spec.summary = \"The #{name} #{type == "lib" ? "library" : "application"}\"",
           '',
         ]
