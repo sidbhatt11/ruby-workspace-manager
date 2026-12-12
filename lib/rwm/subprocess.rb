@@ -134,22 +134,20 @@ module Rwm
         false
       end
 
-      # A child capture3 left without reaping. With a group: while the leader
-      # is unreaped, running or a zombie, it keeps the group id reserved, so
-      # the group is signalled first (what the child started, even if the
-      # child itself has exited) and the leader reaped after. Without one:
-      # signalled only if still running. A child reaped before (an interrupt
-      # between wait2 reaping it and status being set) is left alone, as its
-      # pid may be taken.
+      # A child capture3 left without reaping, checked with waitpid, which only
+      # ever answers for rwm's own children. Still running: signal it (its
+      # group without a terminal). Reaped just now: without a terminal its
+      # group may still hold what it started, so signal the group. Reaped
+      # before (an interrupt between wait2 reaping it and status being set):
+      # left alone, its pid may be taken.
+      #
+      # Accepted, as for tasks (TaskRunner): signalling a group just reaped
+      # here could reach a new group only if its id were reused within those
+      # microseconds, which takes the pid counter wrapping round.
       def stop_left_child(pid, group)
-        if group
-          Process.kill(0, pid) # raises once it is reaped
-          terminate(pid, group)
-          Process.waitpid(pid, Process::WNOHANG)
-        elsif Process.waitpid(pid, Process::WNOHANG).nil?
-          terminate(pid, group)
-        end
-      rescue Errno::ESRCH, Errno::ECHILD
+        reaped = Process.waitpid(pid, Process::WNOHANG)
+        terminate(pid, group) if reaped.nil? || group
+      rescue Errno::ECHILD
         nil
       end
 
