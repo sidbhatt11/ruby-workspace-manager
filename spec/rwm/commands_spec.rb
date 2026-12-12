@@ -1144,23 +1144,29 @@ RSpec.describe "Commands" do
       end
     end
 
+    # Makes the package-level step whose command includes `word` fail, without
+    # running it; other runner commands report success.
+    def fail_package_step(word)
+      allow_any_instance_of(Rwm::TaskRunner).to receive(:run_command) do |runner, &command|
+        runner.instance_variable_get(:@packages).each do |pkg|
+          cmd = command.call(pkg)
+          status = cmd.include?(word) ? :failed : :passed
+          runner.results << Rwm::TaskRunner::Result.new(package_name: pkg.name, task: cmd.join(" "), status: status, output: "")
+        end
+        runner.results
+      end
+    end
+
     it "raises BootstrapError when bundle install fails" do
       with_workspace(packages: { auth: { type: :lib } }) do
-        fail_status = instance_double(Process::Status, success?: false)
-        original_capture3 = Open3.method(:capture3)
-        allow(Open3).to receive(:capture3) do |*args, **kwargs|
-          if args.any? { |a| a == "bundle" }
-            ["", "error", fail_status]
-          else
-            original_capture3.call(*args, **kwargs)
-          end
-        end
+        stub_bundle_commands
+        fail_package_step("install")
 
         output = StringIO.new
         $stdout = output
         expect {
           described_class.new([]).run
-        }.to raise_error(Rwm::BootstrapError, /bundle install failed/)
+        }.to raise_error(Rwm::BootstrapError, /bundle install failed in: auth/)
         $stdout = STDOUT
       end
     end
@@ -1253,29 +1259,14 @@ RSpec.describe "Commands" do
 
     it "raises BootstrapError when rake bootstrap fails" do
       with_workspace(packages: { auth: { type: :lib } }) do
-        ok_status = instance_double(Process::Status, success?: true)
-        fail_status = instance_double(Process::Status, success?: false)
-        original_capture3 = Open3.method(:capture3)
-        allow(Open3).to receive(:capture3) do |*args, **kwargs|
-          if args.any? { |a| a == "bundle" }
-            if args.include?("rake") && args.include?("bootstrap")
-              ["", "rake aborted!", fail_status]
-            else
-              ["", "", ok_status]
-            end
-          else
-            original_capture3.call(*args, **kwargs)
-          end
-        end
-
-        allow(Rwm::TaskProbe).to receive(:task_defined?).and_return(true)
-        allow(Rwm::TaskProbe).to receive(:task_defined_in) { |pkgs, _| pkgs.to_h { |p| [p.name, true] } }
+        stub_bundle_commands
+        fail_package_step("rake")
 
         output = StringIO.new
         $stdout = output
         expect {
           described_class.new([]).run
-        }.to raise_error(Rwm::BootstrapError, /rake bootstrap failed/)
+        }.to raise_error(Rwm::BootstrapError, /rake bootstrap failed in: auth/)
         $stdout = STDOUT
       end
     end

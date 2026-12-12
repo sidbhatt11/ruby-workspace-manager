@@ -14,6 +14,9 @@ module Rwm
       def success? = passed? || skipped?
     end
 
+    # How long tasks get to exit after SIGTERM before they are killed.
+    KILL_AFTER = 2
+
     attr_reader :results
 
     def initialize(graph, packages: nil, buffered: false, concurrency: Etc.nprocessors)
@@ -25,6 +28,8 @@ module Rwm
       @concurrency = concurrency
       @results = []
       @mutex = Mutex.new
+      # package name => pid of its task, which leads its own process group
+      @children = {}
     end
 
     # Run a shell command in each package using DAG scheduling.
@@ -59,8 +64,8 @@ module Rwm
 
     private
 
-    # Owns the INT trap and restores it on the way out, so nothing that raises
-    # before the trap is installed can reset the caller's handler.
+    # Owns the INT and TERM traps and restores them on the way out, so nothing
+    # that raises before they are installed can reset the caller's handlers.
     def schedule(package_names, &command_proc)
       pending = @packages.dup
       completed = Set.new
@@ -71,12 +76,15 @@ module Rwm
       mutex = Mutex.new
       condition = ConditionVariable.new
 
-      previous_trap = Signal.trap("INT") do
+      # Each task runs in its own process group, so a terminal's Ctrl+C reaches
+      # rwm alone. Stop the tasks ourselves: SIGTERM now, SIGKILL later for any
+      # that ignore it. The trap only signals; it cannot take a mutex.
+      interrupt = proc do
         @interrupted = true
-        # Cannot use mutex inside trap context — just kill threads directly.
-        # Thread#kill is safe to call from trap context.
-        running.each_value { |t| t.kill rescue nil }
+        signal_children("TERM")
       end
+      previous_int = Signal.trap("INT", interrupt)
+      previous_term = Signal.trap("TERM", interrupt)
 
       done = false
       until done
@@ -147,11 +155,34 @@ module Rwm
         end
       end
 
-      raise Interrupt, "Interrupted by Ctrl+C" if @interrupted
+      if @interrupted
+        stop_children(mutex.synchronize { running.values })
+        raise Interrupt, "Interrupted"
+      end
 
       @results
     ensure
-      Signal.trap("INT", previous_trap || "DEFAULT")
+      Signal.trap("INT", previous_int || "DEFAULT")
+      Signal.trap("TERM", previous_term || "DEFAULT")
+    end
+
+    # Waits for interrupted tasks to exit, killing any still running after
+    # KILL_AFTER seconds.
+    def stop_children(threads)
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + KILL_AFTER
+      threads.each { |t| t.join([deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC), 0].max) }
+      return if threads.none?(&:alive?)
+
+      signal_children("KILL")
+      threads.each { |t| t.join(KILL_AFTER) }
+    end
+
+    def signal_children(signal)
+      @children.values.each do |pid|
+        Process.kill(signal, -pid)
+      rescue Errno::ESRCH, Errno::EPERM
+        nil
+      end
     end
 
     def ready?(pkg, run_set, completed)
@@ -163,19 +194,28 @@ module Rwm
       true
     end
 
+    # Streams the task's output line by line as it arrives (unless buffered),
+    # prefixed with the package name, and keeps it for the result. Output is
+    # handled as bytes, so text in any encoding passes through untouched.
     def run_single(pkg, &command_proc)
       cmd = command_proc.call(pkg)
-      prefix = "[#{pkg.name}]"
+      prefix = "[#{pkg.name}] ".b
+      output = +"".b
       Rwm.debug("running: #{cmd.join(' ')} in #{pkg.path}")
 
-      stdout, stderr, status = Open3.capture3(Rwm.bundle_env(pkg.path), *cmd, chdir: pkg.path)
-      output = format_output(prefix, stdout, stderr)
-
-      if @buffered
-        print_buffered_output(pkg.name, output, status.success?)
-      else
-        print_output(output)
+      status = Open3.popen3(Rwm.bundle_env(pkg.path), *cmd, chdir: pkg.path, pgroup: true) do |stdin, stdout, stderr, wait|
+        @children[pkg.name] = wait.pid
+        signal_children("TERM") if @interrupted
+        stdin.close
+        readers = [stdout, stderr].map { |io| Thread.new { pump(io, prefix, output) } }
+        readers.each(&:join)
+        wait.value
+      ensure
+        @children.delete(pkg.name)
       end
+      output = Rwm.utf8(output)
+
+      print_buffered_output(pkg.name, output, status.success?) if @buffered
 
       Result.new(
         package_name: pkg.name,
@@ -185,17 +225,18 @@ module Rwm
       )
     end
 
-    def format_output(prefix, stdout, stderr)
-      lines = []
-      stdout.each_line { |line| lines << "#{prefix} #{line}" }
-      stderr.each_line { |line| lines << "#{prefix} #{line}" }
-      lines.join
-    end
-
-    def print_output(output)
-      @mutex.synchronize do
-        $stdout.print(output) unless output.empty?
+    def pump(io, prefix, output)
+      io.binmode
+      io.each_line do |line|
+        text = prefix + line
+        text << "\n" unless text.end_with?("\n")
+        @mutex.synchronize do
+          output << text
+          $stdout.print(text) unless @buffered
+        end
       end
+    rescue IOError
+      nil
     end
 
     def print_buffered_output(name, output, success)

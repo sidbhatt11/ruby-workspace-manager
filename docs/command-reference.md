@@ -34,7 +34,7 @@ Scripts and CI can tell failures apart by exit code. From 1.0 these codes are pa
 | `5` | Convention violation: `rwm check` found one, or two packages share a name |
 | `6` | The base ref for affected detection cannot be used (missing, or no merge base) |
 | `7` | No package in the workspace defines the requested task |
-| `130` | Interrupted (Ctrl+C) |
+| `130` | Interrupted (Ctrl+C or SIGTERM) |
 
 ## `rwm run` flags
 

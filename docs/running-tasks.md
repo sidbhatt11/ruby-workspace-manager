@@ -30,7 +30,7 @@ rwm run spec --concurrency 4
 
 ## Output modes
 
-**Interleaved (default)** — Each package's output is printed when that package finishes, every line prefixed with the package name. Output is not streamed live: a long-running task prints nothing until it exits ([#16](https://github.com/sidbhatt11/ruby-workspace-manager/issues/16) tracks live streaming).
+**Streaming (default)** — Each line is printed as soon as the task writes it, prefixed with the package name, so lines from packages running in parallel interleave. A program that buffers its output when it is not writing to a terminal may still deliver lines in batches; that is the program's choice, not RWM's.
 
 With two packages:
 
@@ -39,11 +39,17 @@ With two packages:
 [billing] 3 examples, 0 failures
 ```
 
-**Buffered** — The same timing, but each package's output is printed as one labelled block (`==> [name]`), and failed packages have their output sent to stderr:
+**Buffered** — Each package's output is collected and printed as one labelled block (`==> [name]`) when that package finishes, and failed packages have their output sent to stderr:
 
 ```sh
 rwm run spec --buffered
 ```
+
+## Stopping a run
+
+Ctrl+C, or SIGTERM sent to the `rwm` process (as CI systems do when a job is cancelled), stops the run. RWM sends SIGTERM to every running task, including the processes those tasks started; any still running after 2 seconds get SIGKILL. No new packages start, and RWM exits 130.
+
+Each task runs in its own process group, so a terminal's Ctrl+C reaches RWM, which then stops the tasks; it does not depend on the signal reaching each task directly.
 
 ## Failure handling
 
