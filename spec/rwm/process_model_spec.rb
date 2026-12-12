@@ -44,43 +44,89 @@ RSpec.describe "Running task processes" do
   end
 
   describe "when output cannot be written (a closed terminal, a closed pipe)" do
-    it "keeps starting tasks when its output closes partway through a run" do
-      Dir.mktmpdir do |dir|
-        rakefile = %(task(:ping) { 3.times { |i| puts "line \#{i}" }; File.write("ran", "") }\n)
-        create_fixture_workspace(dir, packages: {
-                                   auth: { type: :lib, rakefile_content: rakefile },
-                                   billing: { type: :lib, rakefile_content: rakefile }
-                                 })
-        # rwm's stdout on a pipe is buffered unless rwm says otherwise, so a
-        # write error can surface later, in the flush Process.spawn does before
-        # it forks. The reader goes away once it has the run header, like head.
-        reader, writer = IO.pipe
-        writer.sync = false
-        head = Thread.new do
-          seen = +""
-          seen << reader.readpartial(4096) until seen.include?("Running `rake ping`")
-        rescue EOFError
-          nil
-        ensure
-          reader.close
-        end
+    def workspace_for_closed_output(dir, billing_fails: false)
+      rakefile = %(task(:ping) { 3.times { |i| puts "line \#{i}" }; File.write("ran", "") }\n)
+      failing = %(task(:ping) { File.write("ran", ""); abort "billing broke" }\n)
+      create_fixture_workspace(dir, packages: {
+                                 auth: { type: :lib, rakefile_content: rakefile },
+                                 billing: { type: :lib, rakefile_content: billing_fails ? failing : rakefile }
+                               })
+    end
 
-        $stdout = writer
+    # Runs rwm with stdout on a pipe. rwm's stdout on a pipe is buffered unless
+    # rwm says otherwise, so a write error can surface later, in the flush
+    # Process.spawn does before it forks. The reader goes away once it has seen
+    # `until_seen` (as head would), or at once when that is nil. Returns the
+    # exit code and what went to stderr.
+    def run_with_closing_stdout(dir, until_seen:)
+      reader, writer = IO.pipe
+      writer.sync = false
+      head = Thread.new do
+        seen = +""
+        seen << reader.readpartial(4096) until until_seen.nil? || seen.include?(until_seen)
+      rescue EOFError
+        nil
+      ensure
+        reader.close
+      end
+      head.join if until_seen.nil?
+
+      err = StringIO.new
+      $stdout = writer
+      $stderr = err
+      code = begin
+        Dir.chdir(dir) { Rwm::CLI.run(%w[run ping --no-cache --concurrency 1]) }
+      ensure
+        $stdout = STDOUT
+        $stderr = STDERR
+        head.join(5)
         begin
-          Dir.chdir(dir) { Rwm::CLI.run(%w[run ping --no-cache --concurrency 1]) }
-        ensure
-          $stdout = STDOUT
-          head.join(5)
-          begin
-            writer.close
-          rescue SystemCallError
-            nil
-          end
+          writer.close
+        rescue SystemCallError
+          nil
         end
+      end
+      [code, err.string]
+    end
 
-        %w[auth billing].each do |name|
-          expect(File).to exist(File.join(dir, "libs", name, "ran")), "#{name} did not run"
-        end
+    def expect_both_ran(dir)
+      %w[auth billing].each do |name|
+        expect(File).to exist(File.join(dir, "libs", name, "ran")), "#{name} did not run"
+      end
+    end
+
+    it "finishes the run quietly with the tasks' exit code when its output closes partway through" do
+      Dir.mktmpdir do |dir|
+        workspace_for_closed_output(dir)
+
+        code, err = run_with_closing_stdout(dir, until_seen: "Running `rake ping`")
+
+        expect_both_ran(dir)
+        expect(code).to eq(0), err
+        expect(err).to be_empty
+      end
+    end
+
+    it "runs every task when its output is closed before it starts (rwm run ... | true)" do
+      Dir.mktmpdir do |dir|
+        workspace_for_closed_output(dir)
+
+        code, err = run_with_closing_stdout(dir, until_seen: nil)
+
+        expect_both_ran(dir)
+        expect(code).to eq(0), err
+      end
+    end
+
+    it "still exits 1 for a failed task when its output is closed" do
+      Dir.mktmpdir do |dir|
+        workspace_for_closed_output(dir, billing_fails: true)
+
+        code, err = run_with_closing_stdout(dir, until_seen: "Running `rake ping`")
+
+        expect_both_ran(dir)
+        expect(code).to eq(1), err
+        expect(err).to include("billing")
       end
     end
   end

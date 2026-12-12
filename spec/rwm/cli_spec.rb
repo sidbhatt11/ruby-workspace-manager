@@ -184,7 +184,6 @@ RSpec.describe Rwm::CLI do
   end
 
   describe "--verbose flag" do
-    after { Rwm.verbose = false }
 
     it "sets Rwm.verbose when --verbose is passed" do
       cli = described_class.new(["--verbose", "--help"])

@@ -24,6 +24,10 @@ RSpec.configure do |config|
 
   config.shared_context_metadata_behavior = :apply_to_host_groups
   config.order = :random
+
+  # --verbose sets a process-wide flag; left on, it leaks [rwm debug] lines
+  # into later specs that read stderr, depending on the random order.
+  config.after { Rwm.verbose = false }
 end
 
 # Helper to create a temporary monorepo fixture

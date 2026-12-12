@@ -3,7 +3,6 @@
 require "spec_helper"
 
 RSpec.describe "Rwm debug logging" do
-  after { Rwm.verbose = false }
 
   describe ".verbose?" do
     it "defaults to false" do

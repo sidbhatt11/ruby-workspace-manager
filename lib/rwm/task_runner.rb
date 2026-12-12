@@ -296,9 +296,6 @@ module Rwm
       end
     end
 
-    # Keeps draining the task's output even when rwm's own output fails (a
-    # closed terminal raises EIO, a closed pipe EPIPE), so the task is never
-    # blocked writing and its output is still kept for the result.
     def pump(io, prefix, output)
       io.binmode
       io.each_line do |line|
@@ -306,19 +303,11 @@ module Rwm
         text << "\n" unless text.end_with?("\n")
         @mutex.synchronize do
           output << text
-          write_output(text) unless @buffered
+          $stdout.print(text) unless @buffered
         end
       end
     rescue IOError
       nil
-    end
-
-    def write_output(text)
-      return if @output_broken
-
-      $stdout.print(text)
-    rescue SystemCallError, IOError
-      @output_broken = true
     end
 
     def print_buffered_output(name, output, success)
@@ -328,8 +317,6 @@ module Rwm
         stream.print(output) unless output.empty?
         stream.puts
       end
-    rescue SystemCallError, IOError
-      nil
     end
   end
 end

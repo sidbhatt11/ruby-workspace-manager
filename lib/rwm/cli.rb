@@ -3,9 +3,33 @@
 # The rescue for OptionParser::ParseError is evaluated for every error, so the
 # constant must exist even when the command that ran never loaded optparse.
 require "optparse"
+require "delegate"
 
 module Rwm
   class CLI
+    # Writes through to a stream until the reader goes away (EPIPE, as after
+    # `rwm run spec | head`) or the terminal closes (EIO), then drops output
+    # quietly, so the command still finishes and exits with its own code.
+    class QuietWhenClosed < SimpleDelegator
+      GONE = [Errno::EPIPE, Errno::EIO].freeze
+
+      %i[write print puts printf putc flush].each do |name|
+        define_method(name) do |*args|
+          return if @gone
+
+          __getobj__.public_send(name, *args)
+        rescue *GONE
+          @gone = true
+          nil
+        end
+      end
+
+      def <<(obj)
+        write(obj)
+        self
+      end
+    end
+
     COMMANDS = {
       "init"      => "Commands::Init",
       "bootstrap" => "Commands::Bootstrap",
@@ -20,11 +44,18 @@ module Rwm
     }.freeze
 
     def self.run(argv)
+      out = $stdout
+      err = $stderr
       # Unbuffered, so task output reaches a pipe (a CI log) as it arrives, and
       # a failed write leaves nothing behind for the flush Process.spawn does
       # before it forks, which would fail every task started afterwards.
-      $stdout.sync = true
+      out.sync = true
+      $stdout = QuietWhenClosed.new(out)
+      $stderr = QuietWhenClosed.new(err)
       new(argv).run
+    ensure
+      $stdout = out if out
+      $stderr = err if err
     end
 
     def initialize(argv)
@@ -60,13 +91,7 @@ module Rwm
       command_class = const_name.split("::").reduce(Rwm) { |mod, name| mod.const_get(name) }
       command_class.new(@argv).run
     rescue Interrupt
-      # The terminal may be gone (that is how SIGHUP arrives); the exit code
-      # still has to be 130.
-      begin
-        $stderr.puts "\nInterrupted."
-      rescue SystemCallError, IOError
-        nil
-      end
+      $stderr.puts "\nInterrupted."
       130
     rescue Rwm::Error => e
       $stderr.puts "Error: #{e.message}"
