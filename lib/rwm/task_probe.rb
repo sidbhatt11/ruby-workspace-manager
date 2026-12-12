@@ -20,8 +20,7 @@ module Rwm
       $stdout.write("\nRWM_TASK_PROBE=#{found}\n")
     RUBY
 
-    # Matched as bytes, so nothing the Rakefile prints can confuse or break it.
-    ANSWER = /^RWM_TASK_PROBE=(true|false)$/n
+    MARKER = "RWM_TASK_PROBE="
 
     # true or false; nil when there is no answer (the Rakefile failed to load,
     # bundler could not start), so the caller can run the task and let the
@@ -33,8 +32,9 @@ module Rwm
       )
       return nil unless status.success?
 
-      answer = out.b[ANSWER, 1]
-      answer && answer == "true"
+      # Read as bytes, so nothing the Rakefile prints can confuse or break it.
+      marker = out.b.split("\n").reverse.find { |line| line.start_with?(MARKER) }
+      { "true" => true, "false" => false }[marker&.delete_prefix(MARKER)]
     rescue StandardError => e
       Rwm.debug("task probe in #{dir}: #{e.class}: #{e.message}")
       nil
@@ -42,7 +42,8 @@ module Rwm
 
     # "seed[10]" on the command line names the task "seed".
     def self.without_args(task)
-      task.sub(/\[.*\]\z/, "")
+      open = task.index("[")
+      open && task.end_with?("]") ? task[0...open] : task
     end
 
     # Probes packages in parallel; returns { package name => answer }.

@@ -19,7 +19,7 @@ _rwm_complete_packages() {
   local -a packages
   local dir
   for dir in "$root"/libs/*(N/) "$root"/apps/*(N/); do
-    [[ -f "$dir/Gemfile" && "${dir:t}" =~ '^[A-Za-z0-9_][A-Za-z0-9._-]*$' ]] && packages+=("${dir:t}")
+    [[ -f "$dir/Gemfile" && -n "${dir:t}" && "${dir:t}" != *[!A-Za-z0-9._-]* && "${dir:t}" != [.-]* ]] && packages+=("${dir:t}")
   done
   _describe 'package' packages
 }

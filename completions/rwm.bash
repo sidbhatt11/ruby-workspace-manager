@@ -18,7 +18,7 @@ _rwm_packages() {
   for dir in "$root"/libs/*/ "$root"/apps/*/; do
     dir="${dir%/}"
     name="${dir##*/}"
-    [[ -f "$dir/Gemfile" && "$name" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]] && printf '%s\n' "$name"
+    [[ -f "$dir/Gemfile" && -n "$name" && "$name" != *[!A-Za-z0-9._-]* && "$name" != [.-]* ]] && printf '%s\n' "$name"
   done
 }
 

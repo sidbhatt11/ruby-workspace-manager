@@ -7,6 +7,8 @@ module Rwm
   module Commands
     class New
       VALID_TEST_FRAMEWORKS = %w[rspec minitest none].freeze
+      NAME_START = ("a".."z").to_a.join.freeze
+      NAME_CHARS = (NAME_START + "0123456789_").freeze
 
       def initialize(argv)
         @argv = argv
@@ -23,7 +25,7 @@ module Rwm
           return 1
         end
 
-        unless name && name.match?(/\A[a-z][a-z0-9_]*\z/)
+        unless valid_name?(name)
           $stderr.puts "Package name must start with a lowercase letter and contain only lowercase letters, digits, and underscores."
           return 1
         end
@@ -47,6 +49,13 @@ module Rwm
       end
 
       private
+
+      # A lowercase letter, then lowercase letters, digits and underscores.
+      def valid_name?(name)
+        return false if name.nil? || name.empty?
+
+        NAME_START.include?(name[0]) && name.each_char.all? { |char| NAME_CHARS.include?(char) }
+      end
 
       def update_vscode_workspace(workspace)
         vscode = VscodeWorkspace.new(workspace.root)

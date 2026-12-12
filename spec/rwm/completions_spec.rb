@@ -85,6 +85,8 @@ RSpec.describe "Shell completions" do
         Dir.mktmpdir do |dir|
           create_fixture_workspace(dir, packages: { auth: { type: :lib } })
           add_package_dir(dir, "$(touch${IFS}pwned)")
+          add_package_dir(dir, ".hidden")
+          add_package_dir(dir, "-rf")
 
           expect(complete_packages(shell, driver, dir)).to eq(%w[auth])
           expect(File.exist?(File.join(dir, "pwned"))).to be false

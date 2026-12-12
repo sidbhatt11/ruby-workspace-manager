@@ -6,6 +6,7 @@ module Rwm
   class VscodeWorkspace
     NOT_A_JSON_OBJECT = "is not valid JSON with an object at the top level"
     HAS_COMMENTS = "has comments, which rewriting it would drop"
+    JSON_WHITESPACE = [" ", "\t", "\n", "\r"].freeze
 
     attr_reader :root
 
@@ -73,10 +74,11 @@ module Rwm
     # json gem treats them depends on its version. Scanning outside strings,
     # drop commas that close an object or array, and report any comment.
     def strip_trailing_commas(text)
+      chars = text.chars
       out = +""
       in_string = escaped = has_comments = false
 
-      text.each_char.with_index do |char, i|
+      chars.each_with_index do |char, i|
         if in_string
           if escaped
             escaped = false
@@ -87,11 +89,12 @@ module Rwm
           end
         elsif char == '"'
           in_string = true
-        elsif char == "/" && ["/", "*"].include?(text[i + 1])
+        elsif char == "/" && ["/", "*"].include?(chars[i + 1])
           has_comments = true
         elsif char == ","
-          next_char = text[text.index(/\S/, i + 1) || text.length]
-          next if next_char == "}" || next_char == "]"
+          following = i + 1
+          following += 1 while JSON_WHITESPACE.include?(chars[following])
+          next if chars[following] == "}" || chars[following] == "]"
         end
         out << char
       end

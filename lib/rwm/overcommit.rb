@@ -102,15 +102,30 @@ module Rwm
     # indentation the file already uses.
     def insert_under_header(text, type)
       lines = text.lines
-      headers = lines.each_index.select { |i| lines[i].match?(/\A#{type}:[ \t]*(#.*)?\n?\z/) }
+      headers = lines.each_index.select { |i| section_header?(lines[i], type) }
       return nil unless headers.size == 1
 
       header = headers.first
-      child = lines[(header + 1)..].find { |line| line.match?(/\A[ \t]+[^\s#]/) }
-      indent = child ? child[/\A[ \t]+/] : "  "
+      child = lines[(header + 1)..].find { |line| child_line?(line) }
+      indent = child ? child[0, child.length - child.lstrip.length] : "  "
       lines[header] += "\n" unless lines[header].end_with?("\n")
       lines.insert(header + 1, "#{indent}CustomScript:\n", "#{indent * 2}enabled: true\n")
       lines.join
+    end
+
+    # "Type:" alone on its line, optionally followed by a comment.
+    def section_header?(line, type)
+      rest = line.chomp
+      return false unless rest.start_with?("#{type}:")
+
+      rest = rest.delete_prefix("#{type}:").strip
+      rest.empty? || rest.start_with?("#")
+    end
+
+    # An indented line with content that is not a comment.
+    def child_line?(line)
+      content = line.strip
+      line.start_with?(" ", "\t") && !content.empty? && !content.start_with?("#")
     end
 
     def hooks_enabled?(text, types)

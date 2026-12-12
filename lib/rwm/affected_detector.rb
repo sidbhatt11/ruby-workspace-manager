@@ -75,7 +75,7 @@ module Rwm
         ref = ref.chomp
         unless ref.empty?
           # refs/remotes/origin/main → main
-          return ref.sub(%r{^refs/remotes/origin/}, "")
+          return ref.delete_prefix("refs/remotes/origin/")
         end
       end
 

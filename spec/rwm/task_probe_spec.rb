@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "timeout"
 
 RSpec.describe Rwm::TaskProbe do
   def package_with_rakefile(dir, rakefile)
@@ -86,6 +87,20 @@ RSpec.describe Rwm::TaskProbe do
         pkg = package_with_rakefile(dir, "raise 'broken Rakefile'\n")
         expect(described_class.task_defined?(pkg.path, "spec")).to be_nil
       end
+    end
+  end
+
+  describe ".without_args" do
+    it "drops a trailing argument list" do
+      expect(described_class.without_args("seed[10,fast]")).to eq("seed")
+      expect(described_class.without_args("db:seed")).to eq("db:seed")
+      expect(described_class.without_args("a[b]c")).to eq("a[b]c")
+    end
+
+    it "handles a long run of brackets in linear time (CodeQL rb/polynomial-redos)" do
+      brackets = "[" * 200_000
+      result = Timeout.timeout(1) { described_class.without_args(brackets) }
+      expect(result).to eq(brackets)
     end
   end
 
