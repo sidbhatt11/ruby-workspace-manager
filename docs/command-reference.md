@@ -38,7 +38,7 @@
 rwm init --vscode
 ```
 
-Generates a `.code-workspace` file that configures VSCode's multi-root workspace feature. Each package becomes a separate root folder in the sidebar. After initial creation, `rwm bootstrap` and `rwm new` keep the folder list updated automatically. RWM rewrites only the `folders` list; every other top-level key in the file is left as it was.
+Generates a `.code-workspace` file that configures VSCode's multi-root workspace feature. Each package becomes a separate root folder in the sidebar. After initial creation, `rwm bootstrap` and `rwm new` keep the folder list updated automatically. RWM rewrites only the `folders` list; every other top-level key in the file is left as it was. Trailing commas are fine. If the file has comments, RWM leaves it unchanged and prints a warning, because rewriting it would drop them; update the folder list by hand or remove the comments. A file RWM cannot parse is also left unchanged with a warning.
 
 ## Shell completions
 

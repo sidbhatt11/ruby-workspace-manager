@@ -97,7 +97,7 @@ RSpec.describe Rwm::VscodeWorkspace do
     it "leaves a file it cannot parse untouched and says so" do
       Dir.mktmpdir("test-workspace") do |dir|
         ws = described_class.new(dir)
-        content = %({\n  "folders": [{ "path": "." }],\n  "settings": { "editor.tabSize": 2 },\n}\n)
+        content = %({\n  "folders": [{ "path": "." }],\n  "settings": \n)
         File.write(ws.file_path, content)
 
         result = nil
@@ -105,6 +105,50 @@ RSpec.describe Rwm::VscodeWorkspace do
 
         expect(result).to be false
         expect(File.read(ws.file_path)).to eq(content)
+      end
+    end
+
+    it "fills in an empty file" do
+      Dir.mktmpdir("test-workspace") do |dir|
+        ws = described_class.new(dir)
+        File.write(ws.file_path, " \n")
+
+        expect(ws.generate([])).to be true
+        expect(JSON.parse(File.read(ws.file_path))["folders"]).to eq([{ "path" => "." }])
+      end
+    end
+
+    it "accepts trailing commas and keeps the other keys" do
+      Dir.mktmpdir("test-workspace") do |dir|
+        ws = described_class.new(dir)
+        File.write(ws.file_path, %({\n  "folders": [{ "path": "." },],\n  "settings": { "editor.tabSize": 2, },\n}\n))
+
+        expect(ws.generate([])).to be true
+        expect(JSON.parse(File.read(ws.file_path))["settings"]).to eq("editor.tabSize" => 2)
+      end
+    end
+
+    it "leaves a file with comments untouched, because rewriting it would drop them" do
+      Dir.mktmpdir("test-workspace") do |dir|
+        ws = described_class.new(dir)
+        content = %({\n  // editor settings\n  "folders": [{ "path": "." }],\n  "settings": { "editor.tabSize": 2 } /* keep */\n}\n)
+        File.write(ws.file_path, content)
+
+        result = nil
+        expect { result = ws.generate([]) }.to output(/has comments.*left unchanged/).to_stderr
+
+        expect(result).to be false
+        expect(File.read(ws.file_path)).to eq(content)
+      end
+    end
+
+    it "does not mistake // or /* inside a string for a comment" do
+      Dir.mktmpdir("test-workspace") do |dir|
+        ws = described_class.new(dir)
+        File.write(ws.file_path, %({\n  "folders": [{ "path": "." }],\n  "settings": { "url": "https://example.com/a/*b", "q": "say \\"//\\"" }\n}\n))
+
+        expect(ws.generate([])).to be true
+        expect(JSON.parse(File.read(ws.file_path))["settings"]).to eq("url" => "https://example.com/a/*b", "q" => "say \"//\"")
       end
     end
 

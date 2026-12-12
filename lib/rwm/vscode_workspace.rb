@@ -4,6 +4,9 @@ require "json"
 
 module Rwm
   class VscodeWorkspace
+    NOT_A_JSON_OBJECT = "is not valid JSON with an object at the top level"
+    HAS_COMMENTS = "has comments, which rewriting it would drop"
+
     attr_reader :root
 
     def initialize(root)
@@ -14,12 +17,12 @@ module Rwm
       File.join(root, "#{File.basename(root)}.code-workspace")
     end
 
-    # Returns false and leaves the file alone when an existing file cannot be
-    # read as a JSON object: rewriting it would throw the user's content away.
+    # Returns false and leaves the file alone when rewriting it would lose
+    # something: content that is not a JSON object, or comments.
     def generate(packages)
-      existing = load_existing
-      unless existing
-        $stderr.puts "Warning: #{File.basename(file_path)} is not valid JSON with an object at the top level; left unchanged."
+      existing, problem = load_existing
+      if problem
+        $stderr.puts "Warning: #{File.basename(file_path)} #{problem}; left unchanged."
         return false
       end
 
@@ -48,13 +51,50 @@ module Rwm
       folders
     end
 
+    # Returns [contents, nil], or [nil, why the file must not be rewritten].
     def load_existing
-      return {} unless File.exist?(file_path)
+      return [{}, nil] unless File.exist?(file_path)
 
-      data = JSON.parse(File.read(file_path))
-      data.is_a?(Hash) ? data : nil
-    rescue JSON::ParserError
-      nil
+      text = File.read(file_path, encoding: Encoding::UTF_8)
+      return [{}, nil] if text.strip.empty?
+
+      json, has_comments = strip_trailing_commas(text)
+      return [nil, HAS_COMMENTS] if has_comments
+
+      data = JSON.parse(json)
+      data.is_a?(Hash) ? [data, nil] : [nil, NOT_A_JSON_OBJECT]
+    rescue JSON::ParserError, ArgumentError
+      [nil, NOT_A_JSON_OBJECT]
+    end
+
+    # VS Code accepts trailing commas and comments in this file, and how the
+    # json gem treats them depends on its version. Scanning outside strings,
+    # drop commas that close an object or array, and report any comment.
+    def strip_trailing_commas(text)
+      out = +""
+      in_string = escaped = has_comments = false
+
+      text.each_char.with_index do |char, i|
+        if in_string
+          if escaped
+            escaped = false
+          elsif char == "\\"
+            escaped = true
+          elsif char == '"'
+            in_string = false
+          end
+        elsif char == '"'
+          in_string = true
+        elsif char == "/" && ["/", "*"].include?(text[i + 1])
+          has_comments = true
+        elsif char == ","
+          next_char = text[text.index(/\S/, i + 1) || text.length]
+          next if next_char == "}" || next_char == "]"
+        end
+        out << char
+      end
+
+      [out, has_comments]
     end
   end
 end
