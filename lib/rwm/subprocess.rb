@@ -12,7 +12,10 @@ module Rwm
   # foreground group is stopped when it reads the terminal (an ssh passphrase
   # prompt during bundle install), and the terminal's own Ctrl+C reaches the
   # whole group anyway; a signal sent to rwm alone then reaches each child,
-  # not what the child started. Task runs have their own handling.
+  # not what the child started. The other side of grouping: a SIGKILL sent to
+  # rwm's process group, which rwm cannot pass on, no longer reaches the
+  # children (GitHub Actions kills the whole process tree on a cancel). Task
+  # runs have their own handling.
   module Subprocess
     # How long stopped children get after SIGTERM before they are killed.
     KILL_AFTER = 2
@@ -44,13 +47,16 @@ module Rwm
         pid = Process.spawn(*cmd, **opts, pgroup: !@terminal, in: File::NULL, out: out_write, err: err_write)
         @groups[pid] = !@terminal
         @running[pid] = true
+        stop([pid]) if @stopped # a stop that began while it was being started
         out_write.close
         err_write.close
         out = Thread.new { read_all(out_read) }
         err = Thread.new { read_all(err_read) }
-        # Reaped only once its output closes: until then it stays a zombie at
-        # worst, which keeps its pid from being reused while it is recorded.
+        # Unrecorded before it is reaped: wait2 lets the kernel reap it the
+        # moment it exits, and a recorded pid that was reaped could be signalled
+        # after another process has taken it.
         output = [out.value, err.value]
+        @running.delete(pid)
         _, status = wait(pid)
         [*output, status]
       ensure
@@ -121,26 +127,32 @@ module Rwm
 
       def signal(pids, name)
         pids.each do |pid|
-          Process.kill(name, @groups[pid] ? -pid : pid)
+          Process.kill(name, group?(pid) ? -pid : pid)
         rescue Errno::ESRCH, Errno::EPERM
           nil
         end
       end
 
-      # Whether the child, or its group, still has a process running. A child
-      # capture3 still waits on is reaped there; one it left is reaped here.
+      # Whether the child, or its group, still has a process running, reaping
+      # the child if it has exited (capture3 takes that as stopped). A child
+      # that is gone is never probed by pid again: the pid may be someone
+      # else's by now.
       def alive?(pid)
-        unless @running.key?(pid)
-          begin
-            Process.waitpid(pid, Process::WNOHANG)
-          rescue Errno::ECHILD
-            nil
-          end
+        group = group?(pid)
+        begin
+          return false if Process.waitpid(pid, Process::WNOHANG) && !group
+        rescue Errno::ECHILD
+          return false unless group
         end
-        Process.kill(0, @groups[pid] ? -pid : pid)
+        Process.kill(0, group ? -pid : pid)
         true
       rescue Errno::ESRCH, Errno::EPERM
         false
+      end
+
+      # Recorded after spawn returns; a signal can land before that.
+      def group?(pid)
+        @groups.fetch(pid, !@terminal)
       end
     end
 
