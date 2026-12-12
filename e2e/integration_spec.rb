@@ -63,6 +63,27 @@ RSpec.describe "documented integrations" do
     end
   end
 
+  describe "the Rails helpers (docs/rails-integration.md), in a plain Bundler-set-up process" do
+    def in_web(script)
+      E2E.run("bundle", "exec", "ruby", "-e", script, dir: File.join(@dir, "apps", "web"))
+    end
+
+    it "Rwm.require_libs loads every library the Gemfile resolved, transitive ones included" do
+      pending "#60: require_libs calls Rwm.debug, which rwm/rails does not load"
+      result = in_web(%(require "rwm/rails"; Rwm.require_libs; puts [Auth.answer, Core.answer].join(",")))
+
+      expect(result.success?).to be(true), result.to_s
+      expect(result.out).to eq("42,42\n")
+    end
+
+    it "Rwm.lib_path gives a library's absolute lib directory" do
+      result = in_web(%(require "rwm/rails"; puts Rwm.lib_path("auth")))
+
+      expect(result.success?).to be(true), result.to_s
+      expect(result.out).to eq("#{File.join(@dir, "libs", "auth", "lib")}\n")
+    end
+  end
+
   describe "shell completions, set up as documented" do
     it "bash: the source line completes package names" do
       pending "#59: _rwm needs _init_completion from the bash-completion package"
