@@ -2,26 +2,34 @@
 # Source this file in your .bashrc or .bash_profile:
 #   source "$(gem contents ruby_workspace_manager | grep rwm.bash)"
 
+# Ask git, as rwm does: it handles worktrees and refuses repositories owned by
+# another user.
 _rwm_find_workspace_root() {
-  local dir="$PWD"
-  while [[ "$dir" != "/" ]]; do
-    if [[ -d "$dir/.git" ]]; then
-      echo "$dir"
-      return
-    fi
-    dir="$(dirname "$dir")"
-  done
+  git rev-parse --show-toplevel 2>/dev/null
 }
 
+# Package names come from directory names, so only plain names are offered.
 _rwm_packages() {
   local root
   root="$(_rwm_find_workspace_root)"
   [[ -z "$root" ]] && return
 
-  local dir
+  local dir name
   for dir in "$root"/libs/*/ "$root"/apps/*/; do
-    [[ -d "$dir" && -f "$dir/Gemfile" ]] && echo "${dir%/}" | xargs basename
+    dir="${dir%/}"
+    name="${dir##*/}"
+    [[ -f "$dir/Gemfile" && "$name" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]] && printf '%s\n' "$name"
   done
+}
+
+# Fills COMPREPLY with the packages that start with $cur. compgen -W would
+# expand each name as shell words, so the match is done here instead.
+_rwm_complete_packages() {
+  local name
+  COMPREPLY=()
+  while IFS= read -r name; do
+    [[ "$name" == "$cur"* ]] && COMPREPLY+=("$name")
+  done < <(_rwm_packages)
 }
 
 _rwm() {
@@ -68,7 +76,7 @@ _rwm() {
     info)
       local pos=$((cword - cmd_index))
       if [[ $pos -eq 1 ]]; then
-        COMPREPLY=($(compgen -W "$(_rwm_packages)" -- "$cur"))
+        _rwm_complete_packages
       fi
       ;;
     graph)
@@ -87,7 +95,7 @@ _rwm() {
       if [[ $pos -eq 1 ]]; then
         COMPREPLY=($(compgen -W "clean" -- "$cur"))
       elif [[ $pos -eq 2 ]]; then
-        COMPREPLY=($(compgen -W "$(_rwm_packages)" -- "$cur"))
+        _rwm_complete_packages
       fi
       ;;
     run)
@@ -124,7 +132,7 @@ _rwm() {
             :
           elif [[ $positionals -eq 1 ]]; then
             # Second positional: package name
-            COMPREPLY=($(compgen -W "$(_rwm_packages)" -- "$cur"))
+            _rwm_complete_packages
           fi
           ;;
       esac
@@ -158,7 +166,7 @@ _rwm() {
           if [[ "$cur" == -* ]]; then
             COMPREPLY=($(compgen -W "$run_flags" -- "$cur"))
           elif [[ $positionals -eq 0 ]]; then
-            COMPREPLY=($(compgen -W "$(_rwm_packages)" -- "$cur"))
+            _rwm_complete_packages
           fi
           ;;
       esac

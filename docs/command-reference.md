@@ -61,4 +61,4 @@ fpath=($(gem contents ruby_workspace_manager | grep completions/rwm.zsh | xargs 
 autoload -Uz compinit && compinit
 ```
 
-Both scripts dynamically discover package names by scanning `libs/` and `apps/`, so tab completion always reflects your current workspace.
+Both scripts find the workspace with `git rev-parse --show-toplevel`, the same way rwm does, and discover package names by scanning `libs/` and `apps/`, so tab completion always reflects your current workspace. Only plain directory names (letters, digits, `.`, `_` and `-`, not starting with `.` or `-`) are offered.

@@ -19,6 +19,9 @@ All notable changes to Ruby Workspace Manager are documented in this file.
 - A `.code-workspace` file that is not strict JSON with an object at the top level (a trailing comma is enough) is left unchanged with a warning. It used to be overwritten with a near-empty file ([#20](https://github.com/sidbhatt11/ruby-workspace-manager/issues/20))
 - The shallow-clone hint in the "could not compute changes against base" error is now a command that runs for any form of base ref (`git fetch --unshallow`) ([#44](https://github.com/sidbhatt11/ruby-workspace-manager/issues/44))
 
+### Security
+- The Bash and Zsh completion scripts now find the workspace root with `git rev-parse --show-toplevel`, as rwm itself does, instead of walking up to the first directory holding a `.git` folder, and offer only plain package directory names. The Bash script no longer passes package names through `compgen -W`. Upgrading the gem updates the scripts; nothing else is needed.
+
 ### Changed
 - Because untracked files now count as changes, files that `rwm bootstrap` generates and git does not ignore (an uncommitted `Gemfile.lock`, for instance) mark their package as affected. An untracked file outside every package, such as a scratch file at the root, marks all packages as affected, like any other root-level change. Pass `--committed` in CI, or commit or ignore those files.
 - `*.code-workspace` joins the built-in root patterns that affected detection ignores, alongside `.vscode/**`.

@@ -4,17 +4,13 @@
 #   fpath=($(gem contents ruby_workspace_manager | grep completions/rwm.zsh | xargs dirname) $fpath)
 #   autoload -Uz compinit && compinit
 
+# Ask git, as rwm does: it handles worktrees and refuses repositories owned by
+# another user.
 _rwm_find_workspace_root() {
-  local dir="${PWD}"
-  while [[ "$dir" != "/" ]]; do
-    if [[ -d "$dir/.git" ]]; then
-      echo "$dir"
-      return
-    fi
-    dir="${dir:h}"
-  done
+  git rev-parse --show-toplevel 2>/dev/null
 }
 
+# Package names come from directory names, so only plain names are offered.
 _rwm_complete_packages() {
   local root
   root="$(_rwm_find_workspace_root)"
@@ -23,7 +19,7 @@ _rwm_complete_packages() {
   local -a packages
   local dir
   for dir in "$root"/libs/*(N/) "$root"/apps/*(N/); do
-    [[ -f "$dir/Gemfile" ]] && packages+=("${dir:t}")
+    [[ -f "$dir/Gemfile" && "${dir:t}" =~ '^[A-Za-z0-9_][A-Za-z0-9._-]*$' ]] && packages+=("${dir:t}")
   done
   _describe 'package' packages
 }
