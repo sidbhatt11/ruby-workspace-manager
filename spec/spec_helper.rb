@@ -127,9 +127,12 @@ module BinHelper
   BIN = File.expand_path("../bin/rwm", __dir__)
   LIB = File.expand_path("../lib", __dir__)
 
+  # Runs outside the spec run's own bundle: a half-cleared bundle environment
+  # (GEM_HOME, BUNDLER_VERSION left behind) can load two copies of Bundler.
   def run_bin_rwm(*args, dir: Dir.pwd)
-    env = { "BUNDLE_GEMFILE" => nil, "RUBYOPT" => nil, "RUBYLIB" => nil }
-    Open3.capture3(env, RbConfig.ruby, "-I", LIB, BIN, *args, chdir: dir)
+    Bundler.with_unbundled_env do
+      Open3.capture3(RbConfig.ruby, "-I", LIB, BIN, *args, chdir: dir)
+    end
   end
 end
 
