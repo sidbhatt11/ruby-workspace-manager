@@ -96,6 +96,17 @@ RSpec.describe Rwm::Overcommit do
       end
     end
 
+    it "leaves a section whose values are not mappings alone instead of crashing" do
+      ["PrePush:\n  CustomScript: true\n", "PrePush: true\n"].each do |original|
+        Dir.mktmpdir do |dir|
+          result = nil
+          expect { result = setup_with(dir, original) }.to output(/PrePush/).to_stderr
+
+          expect(result).to start_with(original)
+        end
+      end
+    end
+
     it "leaves a section written in flow style alone and says what to add" do
       Dir.mktmpdir do |dir|
         original = "PostCommit: { BundleAudit: { enabled: true } }\n"

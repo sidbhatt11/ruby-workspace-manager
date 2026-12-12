@@ -83,7 +83,7 @@ module Rwm
       return nil unless config.is_a?(Hash)
 
       section = config[type]
-      return text if section.is_a?(Hash) && section.dig("CustomScript", "enabled") == true
+      return text if hook_enabled?(section)
       return append_section(text, type) unless config.key?(type)
       return nil unless section.nil? || (section.is_a?(Hash) && !section.key?("CustomScript"))
 
@@ -115,9 +115,14 @@ module Rwm
 
     def hooks_enabled?(text, types)
       config = YAML.safe_load(text)
-      types.all? { |type| config.dig(type, "CustomScript", "enabled") == true }
+      config.is_a?(Hash) && types.all? { |type| hook_enabled?(config[type]) }
     rescue Psych::Exception
       false
+    end
+
+    # YAML values can be anything, so check each level is a mapping before reading it.
+    def hook_enabled?(section)
+      section.is_a?(Hash) && section["CustomScript"].is_a?(Hash) && section["CustomScript"]["enabled"] == true
     end
 
     def warn_add_by_hand(type)
