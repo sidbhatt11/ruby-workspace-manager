@@ -153,7 +153,7 @@ module Rwm
 
       Rwm.debug("graph: loading from cache at #{path}")
       begin
-        data = JSON.parse(read_locked(path))
+        data = JSON.parse(read_cache(path))
       rescue Errno::ENOENT
         Rwm.debug("graph: cache file disappeared, rebuilding")
         return build_and_save(workspace)
@@ -199,16 +199,12 @@ module Rwm
       end
     end
 
-    def self.read_locked(path)
-      File.open(path, "r") do |f|
-        f.flock(File::LOCK_SH)
-        f.read
-      end
-    rescue Errno::ENOTSUP
+    # No lock: graph.json is only ever replaced whole (see #write_atomically).
+    def self.read_cache(path)
       File.read(path)
     end
 
-    private_class_method :build_and_save, :read_locked
+    private_class_method :build_and_save, :read_cache
 
     # Build graph from a workspace by parsing all Gemfiles. The digests are
     # taken before parsing, so a Gemfile that changes mid-build makes the saved
@@ -243,7 +239,7 @@ module Rwm
     def save(path, workspace_root)
       dir = File.dirname(path)
       FileUtils.mkdir_p(dir)
-      write_locked(path, JSON.pretty_generate(to_json_data(workspace_root: workspace_root)) + "\n")
+      write_atomically(path, JSON.pretty_generate(to_json_data(workspace_root: workspace_root)) + "\n")
     end
 
     def to_dot
@@ -285,13 +281,15 @@ module Rwm
 
     private
 
-    def write_locked(path, content)
-      File.open(path, File::CREAT | File::WRONLY | File::TRUNC) do |f|
-        f.flock(File::LOCK_EX)
-        f.write(content)
-      end
-    rescue Errno::ENOTSUP
-      File.write(path, content)
+    # Writes a temporary file beside graph.json and renames it into place.
+    # The rename is atomic, so a reader sees the whole old file or the whole
+    # new one, and no process waits on a lock that another could hold forever.
+    def write_atomically(path, content)
+      tmp = "#{path}.#{Process.pid}.#{Thread.current.object_id}.tmp"
+      File.write(tmp, content)
+      File.rename(tmp, path)
+    ensure
+      File.delete(tmp) if tmp && File.exist?(tmp)
     end
 
     # Shortest path from `start` back to itself, staying inside `members`.

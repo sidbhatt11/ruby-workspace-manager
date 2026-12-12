@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "timeout"
 
 RSpec.describe Rwm::DependencyGraph do
   let(:auth)    { Rwm::Package.new(name: "auth", path: "/tmp/libs/auth", type: :lib) }
@@ -398,8 +399,8 @@ RSpec.describe Rwm::DependencyGraph do
         original = described_class.build(workspace)
         original.save(workspace.graph_path, dir)
 
-        # Stub read_locked to raise ENOENT (simulating file deleted between check and read)
-        allow(described_class).to receive(:read_locked).and_raise(Errno::ENOENT)
+        # Simulate the file being deleted between the existence check and the read
+        allow(described_class).to receive(:read_cache).and_raise(Errno::ENOENT)
 
         loaded = described_class.load(workspace)
         expect(loaded.packages.keys).to contain_exactly("auth", "billing")
@@ -505,36 +506,50 @@ RSpec.describe Rwm::DependencyGraph do
       end
     end
 
-    it "reads valid data while another process holds a write lock" do
+    # Another process holding a lock on graph.json, even one that never lets go,
+    # must not make rwm wait.
+    def hold_exclusive_lock(path)
+      holder = IO.popen(["ruby", "-e", "File.open(ARGV[0], 'r') { |f| f.flock(File::LOCK_EX); puts 'locked'; $stdout.flush; sleep 30 }", path])
+      holder.gets
+      yield
+    ensure
+      Process.kill("TERM", holder.pid)
+      holder.close
+    end
+
+    it "loads without waiting while another process holds a lock on graph.json" do
       Dir.mktmpdir do |dir|
         create_fixture_workspace(dir, packages: { auth: { type: :lib } })
+        workspace = Rwm::Workspace.find(dir)
+        described_class.build(workspace).save(workspace.graph_path, dir)
 
+        loaded = hold_exclusive_lock(workspace.graph_path) { Timeout.timeout(5) { described_class.load(workspace) } }
+
+        expect(loaded.packages.keys).to eq(["auth"])
+      end
+    end
+
+    it "saves without waiting while another process holds a lock on graph.json" do
+      Dir.mktmpdir do |dir|
+        create_fixture_workspace(dir, packages: { auth: { type: :lib } })
         workspace = Rwm::Workspace.find(dir)
         graph = described_class.build(workspace)
-        path = workspace.graph_path
-        graph.save(path, dir)
+        graph.save(workspace.graph_path, dir)
 
-        # Hold an exclusive lock on the file in a thread, then release
-        barrier = Queue.new
-        done = Queue.new
-        thread = Thread.new do
-          File.open(path, "r+") do |f|
-            f.flock(File::LOCK_EX)
-            barrier.push(true)       # Signal that lock is held
-            done.pop                 # Wait for main thread to signal release
-          end
-        end
+        hold_exclusive_lock(workspace.graph_path) { Timeout.timeout(5) { graph.save(workspace.graph_path, dir) } }
 
-        barrier.pop # Wait until lock is held
+        expect(JSON.parse(File.read(workspace.graph_path))["packages"]).to have_key("auth")
+      end
+    end
 
-        # load should block until lock is released
-        reader = Thread.new { described_class.load(workspace) }
-        sleep 0.05
-        done.push(true) # Release the lock
+    it "leaves no temporary files behind after saving" do
+      Dir.mktmpdir do |dir|
+        create_fixture_workspace(dir, packages: { auth: { type: :lib } })
+        workspace = Rwm::Workspace.find(dir)
 
-        loaded = reader.value
-        thread.join
-        expect(loaded.packages.keys).to eq(["auth"])
+        described_class.build(workspace).save(workspace.graph_path, dir)
+
+        expect(Dir.children(File.dirname(workspace.graph_path))).to eq(["graph.json"])
       end
     end
   end

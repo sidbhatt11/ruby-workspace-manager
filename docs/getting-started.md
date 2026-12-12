@@ -150,7 +150,7 @@ Most commands (`run`, `list`, `check`, `affected`, `info`) load the graph from `
 
 The digests cover each package's own Gemfile. A file that a Gemfile pulls in with `eval_gemfile` is not tracked; after changing one, run `rwm graph`.
 
-Concurrent `rwm` processes are safe — graph reads use shared file locks and writes use exclusive file locks.
+Concurrent `rwm` processes are safe. The graph is written to a temporary file and renamed into place, so a reader always sees a complete file, and no process ever waits on a lock.
 
 ### Visualization
 
