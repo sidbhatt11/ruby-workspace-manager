@@ -65,6 +65,16 @@ module Rwm
 
         Rwm.debug("run: #{runnable.size} package(s) with Rakefiles")
 
+        # Ask rake up front which packages define the task, so a failing task
+        # is never mistaken for a missing one.
+        defined = TaskProbe.task_defined_in(runnable, task)
+        no_task, runnable = runnable.partition { |pkg| defined[pkg.name] == false }
+        return report_task_missing(task, workspace, packages) if runnable.empty?
+
+        no_task_results = no_task.map do |pkg|
+          TaskRunner::Result.new(package_name: pkg.name, task: task, status: :skipped, output: "")
+        end
+
         # Auto-detect cacheable tasks unless --no-cache
         cache = TaskCache.new(workspace, graph) unless @no_cache
         if cache
@@ -104,24 +114,23 @@ module Rwm
           end
         end
 
-        passed = runner.results.count(&:passed?)
-        failed_results = runner.results.select { |r| r.failed? || r.errored? }
-        no_task = runner.results.count(&:skipped?)
-        dep_failed = runner.results.count(&:dep_skipped?)
+        results = runner.results + no_task_results
+        passed = results.count(&:passed?)
+        failed_results = results.select { |r| r.failed? || r.errored? }
+        dep_failed = results.count(&:dep_skipped?)
 
-        total = runner.results.size
+        total = results.size
         parts = []
         parts << "#{passed} passed" unless passed.zero?
         parts << "#{failed_results.size} failed" unless failed_results.empty?
         parts << "#{dep_failed} skipped (dep failed)" unless dep_failed.zero?
-        parts << "#{no_task} skipped (no task)" unless no_task.zero?
+        parts << "#{no_task_results.size} skipped (no task)" unless no_task_results.empty?
 
         puts
         puts "#{total} package(s): #{parts.join(", ")}."
 
-        passed_results = runner.results.select(&:passed?)
-        no_task_results = runner.results.select(&:skipped?)
-        dep_skipped_results = runner.results.select(&:dep_skipped?)
+        passed_results = results.select(&:passed?)
+        dep_skipped_results = results.select(&:dep_skipped?)
         Rwm.debug("passed: #{passed_results.map(&:package_name).join(", ")}") unless passed_results.empty?
         Rwm.debug("skipped (no matching task): #{no_task_results.map(&:package_name).join(", ")}") unless no_task_results.empty?
         Rwm.debug("skipped (dep failed): #{dep_skipped_results.map(&:package_name).join(", ")}") unless dep_skipped_results.empty?
@@ -136,6 +145,20 @@ module Rwm
       end
 
       private
+
+      # No package to run defines the task. If another package in the workspace
+      # does, the selection simply has nothing to do; if none does, it is almost
+      # certainly a typo, and exiting 0 would turn a CI step green.
+      def report_task_missing(task, workspace, selected)
+        others = workspace.packages.select(&:has_rakefile?) - selected
+        if TaskProbe.task_defined_in(others, task).value?(true)
+          puts "No selected package defines `#{task}`. Nothing to run."
+          return 0
+        end
+
+        $stderr.puts "Error: rake task '#{task}' is not defined in any package."
+        1
+      end
 
       def parse_options
         parser = OptionParser.new do |opts|

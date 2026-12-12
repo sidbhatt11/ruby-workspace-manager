@@ -553,6 +553,61 @@ RSpec.describe "Commands" do
       end
     end
 
+    it "reports a failing task as failed even when its output mentions a missing rake task" do
+      nested_failure = "task :ping do\n  abort \"rake aborted!\\nDon't know how to build task 'db:mygrate' (See the list of available tasks with `rake --tasks`)\"\nend"
+      with_workspace(packages: { auth: { type: :lib, rakefile_content: nested_failure } }) do
+        output = StringIO.new
+        stderr = StringIO.new
+        $stdout = output
+        $stderr = stderr
+
+        result = described_class.new(["--no-cache", "ping"]).run
+
+        $stdout = STDOUT
+        $stderr = STDERR
+        expect(result).to eq(1)
+        expect(output.string).to include("1 failed")
+        expect(output.string).to include("db:mygrate")
+        expect(output.string).not_to include("skipped (no task)")
+      end
+    end
+
+    it "fails when no package in the workspace defines the task" do
+      with_workspace(packages: {
+        auth: { type: :lib, rakefile_content: "task :spec do; end" },
+        billing: { type: :lib, rakefile_content: "task :spec do; end" }
+      }) do
+        output = StringIO.new
+        stderr = StringIO.new
+        $stdout = output
+        $stderr = stderr
+
+        result = described_class.new(["--no-cache", "specc"]).run
+
+        $stdout = STDOUT
+        $stderr = STDERR
+        expect(result).to eq(1)
+        expect(stderr.string).to include("specc")
+        expect(stderr.string).to include("not defined in any package")
+      end
+    end
+
+    it "succeeds with nothing to run when only packages outside the selection define the task" do
+      with_workspace(packages: {
+        auth: { type: :lib, rakefile_content: "task :spec do; end" },
+        billing: { type: :lib, rakefile_content: "task :lint do; end" }
+      }) do
+        output = StringIO.new
+        $stdout = output
+
+        result = described_class.new(["--no-cache", "lint", "auth"]).run
+
+        $stdout = STDOUT
+        expect(result).to eq(0)
+        expect(output.string).to include("No selected package defines `lint`")
+      end
+    end
+
     it "reports dependency-skipped packages as skipped, not failed" do
       with_workspace(packages: {
         auth: { type: :lib, rakefile_content: "task :ping do\n  exit 1\nend" },
@@ -982,6 +1037,67 @@ RSpec.describe "Commands" do
           original_capture3.call(*args, **kwargs)
         end
       end
+      allow(Rwm::TaskProbe).to receive(:task_defined?).and_return(true)
+      allow(Rwm::TaskProbe).to receive(:task_defined_in) { |pkgs, _| pkgs.to_h { |p| [p.name, true] } }
+    end
+
+    # Only `bundle install` is stubbed; rake really runs, so the task probe is real.
+    def stub_bundle_install_only
+      ok_status = instance_double(Process::Status, success?: true)
+      original_capture3 = Open3.method(:capture3)
+      allow(Open3).to receive(:capture3) do |*args, **kwargs|
+        if args.include?("bundle") && args.include?("install")
+          ["", "", ok_status]
+        else
+          original_capture3.call(*args, **kwargs)
+        end
+      end
+    end
+
+    it "skips the root bootstrap task when an existing root Rakefile does not define one" do
+      with_workspace(packages: { auth: { type: :lib } }) do
+        File.write("Gemfile", "source 'https://rubygems.org'\ngem 'rake'\n")
+        File.write("Rakefile", "task :lint do; end\n")
+        stub_bundle_install_only
+
+        output = StringIO.new
+        $stdout = output
+        result = described_class.new([]).run
+        $stdout = STDOUT
+
+        expect(result).to eq(0)
+        expect(output.string).not_to include("rake bootstrap...")
+        expect(output.string).to include("Bootstrap complete!")
+      end
+    end
+
+    it "raises BootstrapError when the root Rakefile cannot be loaded" do
+      with_workspace(packages: { auth: { type: :lib } }) do
+        File.write("Gemfile", "source 'https://rubygems.org'\ngem 'rake'\n")
+        File.write("Rakefile", "raise 'broken root Rakefile'\n")
+        stub_bundle_install_only
+
+        $stdout = StringIO.new
+        expect { described_class.new([]).run }.to raise_error(Rwm::BootstrapError, /rake bootstrap failed/)
+        $stdout = STDOUT
+      end
+    end
+
+    it "does not run or fail the bootstrap task in packages that do not define it" do
+      with_workspace(packages: {
+        auth: { type: :lib, rakefile_content: "task :spec do; end\n" },
+        billing: { type: :lib }
+      }) do
+        stub_bundle_install_only
+
+        output = StringIO.new
+        $stdout = output
+        result = described_class.new([]).run
+        $stdout = STDOUT
+
+        expect(result).to eq(0)
+        expect(output.string).to include("Running bootstrap tasks in 1 package(s)")
+      end
     end
 
     it "bootstraps workspace with packages" do
@@ -1154,7 +1270,7 @@ RSpec.describe "Commands" do
         original_capture3 = Open3.method(:capture3)
         allow(Open3).to receive(:capture3) do |*args, **kwargs|
           if args.any? { |a| a == "bundle" }
-            if args.include?("rake") && args.include?("bootstrap") && !args.include?("-T")
+            if args.include?("rake") && args.include?("bootstrap")
               ["", "rake aborted!", fail_status]
             else
               ["", "", ok_status]
@@ -1163,6 +1279,9 @@ RSpec.describe "Commands" do
             original_capture3.call(*args, **kwargs)
           end
         end
+
+        allow(Rwm::TaskProbe).to receive(:task_defined?).and_return(true)
+        allow(Rwm::TaskProbe).to receive(:task_defined_in) { |pkgs, _| pkgs.to_h { |p| [p.name, true] } }
 
         output = StringIO.new
         $stdout = output

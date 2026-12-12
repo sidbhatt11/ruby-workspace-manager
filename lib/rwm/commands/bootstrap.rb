@@ -96,6 +96,8 @@ module Rwm
 
         # Step 2: rake bootstrap in all packages (parallel by execution level)
         bootstrappable = packages.select(&:has_rakefile?)
+        defined = TaskProbe.task_defined_in(bootstrappable, "bootstrap")
+        bootstrappable.reject! { |pkg| defined[pkg.name] == false }
         unless bootstrappable.empty?
           puts
           puts "==> Running bootstrap tasks in #{bootstrappable.size} package(s)..."
@@ -151,10 +153,8 @@ module Rwm
       def run_rake_bootstrap(dir)
         return unless File.exist?(File.join(dir, "Rakefile"))
 
-        # Check if bootstrap task exists before running it
-        _, _, status = Open3.capture3(Rwm.bundle_env(dir), "bundle", "exec", "rake", "-s", "-T", "bootstrap",
-                                      chdir: dir)
-        return unless status.success?
+        # A Rakefile that rake cannot load (nil) still runs, so its error surfaces.
+        return if TaskProbe.task_defined?(dir, "bootstrap") == false
 
         puts "  rake bootstrap..."
         _, _, status = Open3.capture3(Rwm.bundle_env(dir), "bundle", "exec", "rake", "bootstrap", chdir: dir)

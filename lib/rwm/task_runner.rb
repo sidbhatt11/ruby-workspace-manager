@@ -14,12 +14,6 @@ module Rwm
       def success? = passed? || skipped?
     end
 
-    NO_TASK_PATTERN = /
-      don.t\s+know\s+how\s+to\s+build\s+task
-      |
-      rake\s+--tasks
-    /ix
-
     attr_reader :results
 
     def initialize(graph, packages: nil, buffered: false, concurrency: Etc.nprocessors)
@@ -164,17 +158,6 @@ module Rwm
 
       stdout, stderr, status = Open3.capture3(Rwm.bundle_env(pkg.path), *cmd, chdir: pkg.path)
       output = format_output(prefix, stdout, stderr)
-
-      # Detect "task not found" and treat as skipped, not failed
-      if !status.success? && stderr.scrub.match?(NO_TASK_PATTERN)
-        Rwm.debug("#{pkg.name}: task not found (matched: #{stderr.lines.first&.chomp})")
-        return Result.new(
-          package_name: pkg.name,
-          task: cmd.join(" "),
-          status: :skipped,
-          output: ""
-        )
-      end
 
       if @buffered
         print_buffered_output(pkg.name, output, status.success?)

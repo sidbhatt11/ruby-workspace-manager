@@ -14,7 +14,9 @@ rwm lint auth               # shortcut for `rwm run lint auth`
 
 Any command that isn't a built-in subcommand is treated as a task name and forwarded to `rwm run`.
 
-RWM runs `bundle exec rake <task>` in each package directory that has a Rakefile. Packages that don't define the requested task are automatically detected and silently skipped.
+RWM runs `bundle exec rake <task>` in each package directory that has a Rakefile. Before running, it asks each package's rake whether the task exists (`rake -AT`), and skips the packages that don't define it. A task that exists and fails is always reported as failed.
+
+If no package in the workspace defines the task, which is usually a typo such as `rwm specc`, RWM prints an error and exits 1. If the task exists only in packages outside the ones you selected (with `--affected` or by name), there is nothing to run and RWM exits 0.
 
 ## Parallel execution
 
