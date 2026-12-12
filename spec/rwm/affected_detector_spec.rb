@@ -448,6 +448,48 @@ RSpec.describe Rwm::AffectedDetector do
       end
     end
 
+    context "when a file moves from one package to another" do
+      def move_auth_file_to_billing(dir)
+        system("git", "-C", dir, "mv", "libs/auth/lib/auth.rb", "libs/billing/lib/moved.rb",
+               out: File::NULL, err: File::NULL)
+      end
+
+      def commit_all(dir)
+        system("git", "-C", dir, "-c", "user.name=Test", "-c", "user.email=test@test.com",
+               "commit", "-qm", "move", "--no-gpg-sign", out: File::NULL, err: File::NULL)
+      end
+
+      it "marks both packages affected when the move is committed" do
+        Dir.mktmpdir do |dir|
+          clean_two_package_workspace(dir)
+          move_auth_file_to_billing(dir)
+          commit_all(dir)
+
+          expect(affected_names(dir, committed_only: true)).to contain_exactly("auth", "billing")
+        end
+      end
+
+      it "marks both packages affected when the move is staged" do
+        Dir.mktmpdir do |dir|
+          clean_two_package_workspace(dir)
+          move_auth_file_to_billing(dir)
+
+          expect(affected_names(dir)).to contain_exactly("auth", "billing")
+        end
+      end
+
+      it "marks both packages affected when the user has diff.renames set to copies" do
+        Dir.mktmpdir do |dir|
+          clean_two_package_workspace(dir)
+          system("git", "-C", dir, "config", "diff.renames", "copies")
+          move_auth_file_to_billing(dir)
+          commit_all(dir)
+
+          expect(affected_names(dir, committed_only: true)).to contain_exactly("auth", "billing")
+        end
+      end
+    end
+
     context "when the locale encoding is US-ASCII (LC_ALL=C)" do
       it "maps an untracked non-ASCII file name to its package" do
         Dir.mktmpdir do |dir|
@@ -522,7 +564,7 @@ RSpec.describe Rwm::AffectedDetector do
         # itself fails, as in a shallow clone whose merge-base is below the boundary.
         fail_status = instance_double(Process::Status, success?: false)
         allow(Open3).to receive(:capture3).and_call_original
-        allow(Open3).to receive(:capture3).with("git", "-C", workspace.root, "diff", "--name-only", "-z", "main...HEAD")
+        allow(Open3).to receive(:capture3).with("git", "-C", workspace.root, "diff", "--name-only", "--no-renames", "-z", "main...HEAD")
           .and_return(["", "fatal: no merge base", fail_status])
 
         detector = described_class.new(workspace, graph)
@@ -542,7 +584,7 @@ RSpec.describe Rwm::AffectedDetector do
 
         fail_status = instance_double(Process::Status, success?: false)
         allow(Open3).to receive(:capture3).and_call_original
-        allow(Open3).to receive(:capture3).with("git", "-C", workspace.root, "diff", "--name-only", "-z", "refs/heads/main...HEAD")
+        allow(Open3).to receive(:capture3).with("git", "-C", workspace.root, "diff", "--name-only", "--no-renames", "-z", "refs/heads/main...HEAD")
           .and_return(["", "fatal: no merge base", fail_status])
 
         detector = described_class.new(workspace, graph, base_branch: "refs/heads/main")
@@ -568,11 +610,11 @@ RSpec.describe Rwm::AffectedDetector do
         allow(Open3).to receive(:capture3).and_call_original
         # Base diff succeeds (no committed changes); the working-tree diffs fail —
         # that stays graceful (empty), unlike a base-diff failure.
-        allow(Open3).to receive(:capture3).with("git", "-C", workspace.root, "diff", "--name-only", "-z", "main...HEAD")
+        allow(Open3).to receive(:capture3).with("git", "-C", workspace.root, "diff", "--name-only", "--no-renames", "-z", "main...HEAD")
           .and_return(["", "", ok_status])
-        allow(Open3).to receive(:capture3).with("git", "-C", workspace.root, "diff", "--name-only", "-z", "--cached")
+        allow(Open3).to receive(:capture3).with("git", "-C", workspace.root, "diff", "--name-only", "--no-renames", "-z", "--cached")
           .and_return(["", "error", fail_status])
-        allow(Open3).to receive(:capture3).with("git", "-C", workspace.root, "diff", "--name-only", "-z")
+        allow(Open3).to receive(:capture3).with("git", "-C", workspace.root, "diff", "--name-only", "--no-renames", "-z")
           .and_return(["", "error", fail_status])
 
         detector = described_class.new(workspace, graph)

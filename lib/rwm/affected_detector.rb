@@ -99,8 +99,10 @@ module Rwm
       # fetched boundary). That must be loud — a silent empty result false-greens CI.
       # Every listing uses -z: without it git quotes and escapes names that contain
       # non-ASCII or special characters, and a quoted path matches no package.
+      # --no-renames: a rename is otherwise listed under its new path only, and the
+      # package that lost the file would not be seen.
       Rwm.debug("affected: git diff --name-only #{base_branch}...HEAD")
-      committed, committed_err, status = Open3.capture3("git", "-C", workspace.root, "diff", "--name-only", "-z", "#{base_branch}...HEAD")
+      committed, committed_err, status = Open3.capture3("git", "-C", workspace.root, "diff", "--name-only", "--no-renames", "-z", "#{base_branch}...HEAD")
       unless status.success?
         raise Rwm::InvalidBaseRefError.new(
           base_branch,
@@ -115,12 +117,12 @@ module Rwm
       unless @committed_only
         # 2. Staged changes (not yet committed)
         Rwm.debug("affected: git diff --name-only --cached")
-        staged, _, status = Open3.capture3("git", "-C", workspace.root, "diff", "--name-only", "-z", "--cached")
+        staged, _, status = Open3.capture3("git", "-C", workspace.root, "diff", "--name-only", "--no-renames", "-z", "--cached")
         files.merge(Rwm.nul_split(staged)) if status.success?
 
         # 3. Unstaged working directory changes
         Rwm.debug("affected: git diff --name-only")
-        unstaged, _, status = Open3.capture3("git", "-C", workspace.root, "diff", "--name-only", "-z")
+        unstaged, _, status = Open3.capture3("git", "-C", workspace.root, "diff", "--name-only", "--no-renames", "-z")
         files.merge(Rwm.nul_split(unstaged)) if status.success?
 
         # 4. Untracked files that git does not ignore. The task cache hashes these,
