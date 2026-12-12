@@ -48,6 +48,12 @@ RSpec.describe "e2e/packs" do
       expect(E2EPacks.check(cache: @cache, lockfile: @lockfile).first.keys).not_to include("rspec-9.9.9.GEM")
     end
 
+    it "flags a CHECKSUMS entry that is not a plain file name" do
+      File.write(@lockfile, File.read(@lockfile).sub("CHECKSUMS\n", "CHECKSUMS\n  ../x (1) sha256=#{"0" * 64}\n"))
+
+      expect(problems).to include("../x-1.gem: not a plain file name")
+    end
+
     it "flags a gem listed twice in CHECKSUMS" do
       lines = File.read(@lockfile).lines
       rake = lines.find { |line| line.start_with?("  rake (") }

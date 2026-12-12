@@ -28,6 +28,7 @@ module E2EPacks
       name, version = gem.delete_suffix(")").split(" (")
       file = "#{name}-#{version}.gem"
       problems << "#{file}: listed more than once in CHECKSUMS" if checksums.key?(file)
+      problems << "#{file}: not a plain file name" if file.include?("/")
       checksums[file] = checksum.to_s
     end
     [checksums, problems]
