@@ -87,10 +87,16 @@ module Rwm
     # so a relative path reads the same in every checkout; an absolute one
     # breaks a committed lockfile everywhere else. git reports the root with
     # symlinks resolved, so the Gemfile's directory is resolved too.
+    #
+    # Bundler expands that path textually from the unresolved directory, so it
+    # is kept only if it lands on the library from there too; a Gemfile reached
+    # through a symlink at another depth gets the absolute path instead.
     def relative_to_gemfile(path)
       base = gemfile_root.to_s
-      base = File.realpath(base) if File.directory?(base)
-      Pathname.new(path).relative_path_from(Pathname.new(base)).to_s
+      real_base = File.directory?(base) ? File.realpath(base) : base
+      relative = Pathname.new(path).relative_path_from(Pathname.new(real_base)).to_s
+      landed = File.expand_path(relative, base)
+      File.exist?(landed) && File.realpath(landed) == File.realpath(path) ? relative : path
     end
 
     def scan_transitive_deps(gemfile_path)
@@ -99,13 +105,12 @@ module Rwm
       sandbox.eval_gemfile(gemfile_path)
 
       libs_prefix = File.join(rwm_workspace_root, "libs") + "/"
-      gemfile_dir = File.dirname(gemfile_path)
 
       sandbox.dependencies.each_with_object([]) do |dep, result|
         source = dep.source
         next unless source.is_a?(Bundler::Source::Path)
 
-        dep_path = File.expand_path(source.path.to_s, gemfile_dir)
+        dep_path = File.expand_path(source.path.to_s, source.root_path.to_s)
         next unless dep_path.start_with?(libs_prefix)
 
         result << File.basename(dep_path)

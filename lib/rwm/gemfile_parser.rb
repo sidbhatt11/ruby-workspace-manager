@@ -30,8 +30,9 @@ module Rwm
         source = dep.source
         next unless source.is_a?(Bundler::Source::Path)
 
-        # Resolve the path relative to the Gemfile's directory
-        dep_path = File.expand_path(source.path.to_s, gemfile_dir)
+        # Relative to the Gemfile that declared it, which for a file pulled in
+        # with eval_gemfile is not the package Gemfile.
+        dep_path = File.expand_path(source.path.to_s, source.root_path.to_s)
 
         # Skip self-references (gemspec directive points to own directory)
         next if dep_path == gemfile_dir

@@ -93,6 +93,30 @@ RSpec.describe Rwm::GemfileDsl do
       expect(paths).to eq(["../../libs/core", "../core"])
     end
 
+    it "still finds the library when the Gemfile is reached through a symlink at another depth" do
+      link_parent = File.join(@elsewhere, "x", "y")
+      FileUtils.mkdir_p(link_parent)
+      File.symlink(File.join(@workspace, "apps", "web"), File.join(link_parent, "link"))
+      FileUtils.mkdir_p(File.join(@elsewhere, "x", "libs", "core")) # where a wrong ../../libs/core would land
+      gemfile_dsl = Bundler::Dsl.new
+      Dir.chdir(@elsewhere) { gemfile_dsl.eval_gemfile(File.join(link_parent, "link", "Gemfile")) }
+      source = gemfile_dsl.dependencies.find { |dep| dep.name == "core" }.source
+
+      expect(File.realpath(File.expand_path(source.path.to_s, source.root_path.to_s)))
+        .to eq(File.join(File.realpath(@workspace), "libs", "core"))
+    end
+
+    it "follows a library's dependency declared in a file it pulls in from another directory" do
+      FileUtils.mkdir_p(File.join(@workspace, "libs", "auth"))
+      File.write(File.join(@workspace, "shared.rb"), %(rwm_lib "core"\n))
+      File.write(File.join(@workspace, "libs", "auth", "Gemfile"), %(eval_gemfile "../../shared.rb"\n))
+      File.write(@gemfile, %(rwm_lib "auth"\n))
+      gemfile_dsl = Bundler::Dsl.new
+      Dir.chdir(@elsewhere) { gemfile_dsl.eval_gemfile(@gemfile) }
+
+      expect(gemfile_dsl.dependencies.map(&:name)).to contain_exactly("auth", "core")
+    end
+
     it "resolves libs/ against the Gemfile's repository when run outside any repository" do
       expect(core_path_from(@elsewhere)).to eq(File.join(File.realpath(@workspace), "libs", "core"))
     end

@@ -19,6 +19,20 @@ RSpec.describe Rwm::GemfileParser do
       end
     end
 
+    it "finds a dependency declared in a file pulled in from another directory with eval_gemfile" do
+      Dir.mktmpdir do |dir|
+        create_fixture_workspace(dir, packages: { core: { type: :lib }, web: { type: :app } })
+        File.write(File.join(dir, "shared.rb"), %(require "rwm/gemfile"\nrwm_lib "core"\ngem "hand", path: "libs/core"\n))
+        web_gemfile = File.join(dir, "apps", "web", "Gemfile")
+        File.write(web_gemfile, File.read(web_gemfile) + %(eval_gemfile "../../shared.rb"\n))
+        workspace = Rwm::Workspace.find(dir)
+
+        deps = described_class.parse(workspace.find_package("web").gemfile_path, workspace.packages)
+
+        expect(deps.map(&:name).uniq).to eq(["core"])
+      end
+    end
+
     it "returns empty array when no path deps exist" do
       Dir.mktmpdir do |dir|
         create_fixture_workspace(dir, packages: {
