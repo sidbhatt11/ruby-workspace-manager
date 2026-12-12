@@ -152,6 +152,9 @@ module Rwm
 
       def run_rake_bootstrap(dir)
         return unless File.exist?(File.join(dir, "Rakefile"))
+        # Without a Gemfile there is no bundle to run rake in, and
+        # run_bundle_install skips this root the same way.
+        return unless File.exist?(File.join(dir, "Gemfile"))
 
         # A Rakefile that rake cannot load (nil) still runs, so its error surfaces.
         return if TaskProbe.task_defined?(dir, "bootstrap") == false

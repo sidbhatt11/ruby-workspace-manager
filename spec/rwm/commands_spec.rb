@@ -746,6 +746,25 @@ RSpec.describe "Commands" do
         end
       end
 
+      it "does not probe packages whose task result is cached" do
+        with_workspace(packages: {
+          auth: { type: :lib, rakefile_content: "task :ping do\n  puts 'pong'\nend" }
+        }) do
+          stub_cache_declarations("ping" => {})
+          $stdout = StringIO.new
+          described_class.new(["ping"]).run
+
+          expect(Rwm::TaskProbe).not_to receive(:task_defined_in)
+          output = StringIO.new
+          $stdout = output
+          result = described_class.new(["ping"]).run
+          $stdout = STDOUT
+
+          expect(result).to eq(0)
+          expect(output.string).to include("[auth] cached")
+        end
+      end
+
       it "does not store cache for failed tasks" do
         with_workspace(packages: {
           auth: { type: :lib, rakefile_content: "task :ping do\n  exit 1\nend" }
@@ -1068,6 +1087,21 @@ RSpec.describe "Commands" do
         expect(result).to eq(0)
         expect(output.string).not_to include("rake bootstrap...")
         expect(output.string).to include("Bootstrap complete!")
+      end
+    end
+
+    it "skips the root bootstrap task when the root has a Rakefile but no Gemfile" do
+      with_workspace(packages: { auth: { type: :lib } }) do
+        File.write("Rakefile", "task :bootstrap do; end\n")
+        stub_bundle_install_only
+
+        output = StringIO.new
+        $stdout = output
+        result = described_class.new([]).run
+        $stdout = STDOUT
+
+        expect(result).to eq(0)
+        expect(output.string).not_to include("rake bootstrap...")
       end
     end
 

@@ -65,18 +65,10 @@ module Rwm
 
         Rwm.debug("run: #{runnable.size} package(s) with Rakefiles")
 
-        # Ask rake up front which packages define the task, so a failing task
-        # is never mistaken for a missing one.
-        defined = TaskProbe.task_defined_in(runnable, task)
-        no_task, runnable = runnable.partition { |pkg| defined[pkg.name] == false }
-        return report_task_missing(task, workspace, packages) if runnable.empty?
-
-        no_task_results = no_task.map do |pkg|
-          TaskRunner::Result.new(package_name: pkg.name, task: task, status: :skipped, output: "")
-        end
-
-        # Auto-detect cacheable tasks unless --no-cache
+        # Auto-detect cacheable tasks unless --no-cache. A package declared
+        # cacheable for the task defines it, so cache hits need no probe below.
         cache = TaskCache.new(workspace, graph) unless @no_cache
+        cached = []
         if cache
           cache.preload_declarations(runnable)
           cacheable, not_cacheable = runnable.partition { |pkg| cache.cacheable?(pkg, task) }
@@ -88,6 +80,21 @@ module Rwm
         if runnable.empty?
           puts "All packages cached. Nothing to run."
           return 0
+        end
+
+        # Ask rake up front which packages define the task, so a failing task
+        # is never mistaken for a missing one.
+        defined = TaskProbe.task_defined_in(runnable, task)
+        no_task, runnable = runnable.partition { |pkg| defined[pkg.name] == false }
+        if runnable.empty?
+          return report_task_missing(task, workspace, packages) if cached.empty?
+
+          puts "Every package that defines `#{task}` is cached. Nothing to run."
+          return 0
+        end
+
+        no_task_results = no_task.map do |pkg|
+          TaskRunner::Result.new(package_name: pkg.name, task: task, status: :skipped, output: "")
         end
 
         if @dry_run
