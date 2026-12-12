@@ -60,11 +60,13 @@ module Rwm
         begin
           pid = Process.spawn(*cmd, **opts, pgroup: group, in: File::NULL, out: out_write, err: err_write)
         ensure
-          @main_spawning = false if main
-        end
-        if main && @interrupt_pending
-          @interrupt_pending = false
-          raise Interrupt # the ensure stops the child
+          if main
+            @main_spawning = false
+            if @interrupt_pending
+              @interrupt_pending = false
+              raise Interrupt # the ensure below stops the child, if spawn made one
+            end
+          end
         end
         if @stopped # a stop that began while it was being started, on a worker
           terminate(pid, group)
@@ -80,7 +82,7 @@ module Rwm
       ensure
         # Left unreaped (an interrupt, or the thread killed as rwm exits):
         # stop it, unless it turns out to have exited after all.
-        terminate(pid, group) if pid && status.nil? && !signalled && unreaped?(pid)
+        stop_left_child(pid, group) if pid && status.nil? && !signalled
         [out_read, out_write, err_read, err_write].each { |io| io.close if io && !io.closed? }
       end
 
@@ -91,11 +93,19 @@ module Rwm
         threads.each(&:join)
       ensure
         threads.each(&:kill)
+        interrupted = nil
         threads.each do |thread|
           thread.join
-        rescue Exception # rubocop:disable Lint/RescueException
-          nil # a worker's own error; whatever is unwinding the caller goes on
+        rescue Exception => e # rubocop:disable Lint/RescueException
+          # A live thread means the join itself was interrupted (the trap's
+          # Interrupt): keep it, and keep joining. A dead one raised its own
+          # error, which is ignored so whatever is unwinding the caller goes on.
+          next unless thread.alive?
+
+          interrupted ||= e
+          retry
         end
+        raise interrupted if interrupted
       end
 
       # From a signal trap: marks rwm as stopping. True the first time, so the
@@ -125,11 +135,16 @@ module Rwm
         false
       end
 
-      # Reaps the child if it has exited; true only if it is still running.
-      def unreaped?(pid)
-        Process.waitpid(pid, Process::WNOHANG).nil?
+      # A child capture3 left without reaping. Running: signal it (its group
+      # without a terminal). Exited, and reaped just now: its group may still
+      # hold what it started, and a group id is not reused while it has
+      # members, so signal the group. Reaped before (an interrupt between wait2
+      # reaping it and status being set): leave it, its pid may be taken.
+      def stop_left_child(pid, group)
+        reaped = Process.waitpid(pid, Process::WNOHANG)
+        terminate(pid, group) if reaped.nil? || group
       rescue Errno::ECHILD
-        false
+        nil
       end
 
       def terminate(pid, group)

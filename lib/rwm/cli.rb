@@ -58,7 +58,8 @@ module Rwm
       $stdout = stdout_guard = OutputGuard.new(out)
       $stderr = stderr_guard = OutputGuard.new(err)
       Subprocess.reset
-      previous_traps = trap_stop_signals
+      previous_traps = {}
+      trap_stop_signals(previous_traps)
       code = new(argv).run
       error = stdout_guard.unexpected_failure
       return code unless error
@@ -73,7 +74,10 @@ module Rwm
       # A signal after the command finished but before the traps are restored.
       130
     ensure
+      # A signal now no longer raises: the command has its exit code.
+      Subprocess.stop
       previous_traps&.each { |signal, handler| Signal.trap(signal, handler || "DEFAULT") }
+      Subprocess.reset
       $stdout = out if out
       $stderr = err if err
     end
@@ -85,14 +89,15 @@ module Rwm
     # ignored when rwm started (nohup) stays ignored.
     STOP_SIGNALS = %w[INT TERM HUP QUIT].freeze
 
-    def self.trap_stop_signals
+    # Records each handler it replaces in previous as it goes, so a signal
+    # during installation leaves nothing unrestored.
+    def self.trap_stop_signals(previous)
       # Raises once: a second signal while rwm is stopping is ignored, so the
       # stop runs to its end.
       handler = proc { raise Interrupt if Subprocess.stop && Subprocess.interrupt_now? }
-      STOP_SIGNALS.to_h do |signal|
-        previous = Signal.trap(signal, handler)
-        Signal.trap(signal, "IGNORE") if previous == "IGNORE"
-        [signal, previous]
+      STOP_SIGNALS.each do |signal|
+        previous[signal] = Signal.trap(signal, handler)
+        Signal.trap(signal, "IGNORE") if previous[signal] == "IGNORE"
       end
     end
     private_class_method :trap_stop_signals
