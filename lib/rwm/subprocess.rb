@@ -96,14 +96,13 @@ module Rwm
         interrupted = nil
         threads.each do |thread|
           thread.join
-        rescue Exception => e # rubocop:disable Lint/RescueException
-          # A live thread means the join itself was interrupted (the trap's
-          # Interrupt): keep it, and keep joining. A dead one raised its own
-          # error, which is ignored so whatever is unwinding the caller goes on.
-          next unless thread.alive?
-
+        rescue Interrupt => e
+          # The trap's Interrupt, raised in this join: keep it, and keep
+          # joining this thread if it still runs.
           interrupted ||= e
-          retry
+          retry if thread.alive?
+        rescue Exception # rubocop:disable Lint/RescueException
+          nil # a worker's own error; whatever is unwinding the caller goes on
         end
         raise interrupted if interrupted
       end
@@ -135,15 +134,22 @@ module Rwm
         false
       end
 
-      # A child capture3 left without reaping. Running: signal it (its group
-      # without a terminal). Exited, and reaped just now: its group may still
-      # hold what it started, and a group id is not reused while it has
-      # members, so signal the group. Reaped before (an interrupt between wait2
-      # reaping it and status being set): leave it, its pid may be taken.
+      # A child capture3 left without reaping. With a group: while the leader
+      # is unreaped, running or a zombie, it keeps the group id reserved, so
+      # the group is signalled first (what the child started, even if the
+      # child itself has exited) and the leader reaped after. Without one:
+      # signalled only if still running. A child reaped before (an interrupt
+      # between wait2 reaping it and status being set) is left alone, as its
+      # pid may be taken.
       def stop_left_child(pid, group)
-        reaped = Process.waitpid(pid, Process::WNOHANG)
-        terminate(pid, group) if reaped.nil? || group
-      rescue Errno::ECHILD
+        if group
+          Process.kill(0, pid) # raises once it is reaped
+          terminate(pid, group)
+          Process.waitpid(pid, Process::WNOHANG)
+        elsif Process.waitpid(pid, Process::WNOHANG).nil?
+          terminate(pid, group)
+        end
+      rescue Errno::ESRCH, Errno::ECHILD
         nil
       end
 

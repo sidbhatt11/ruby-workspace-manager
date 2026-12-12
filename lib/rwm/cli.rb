@@ -74,12 +74,14 @@ module Rwm
       # A signal after the command finished but before the traps are restored.
       130
     ensure
-      # A signal now no longer raises: the command has its exit code.
+      # A signal now no longer raises: the command has its exit code. The traps
+      # are restored last, as a restored default handler may raise again; what
+      # escapes from here bin/rwm turns into 130.
       Subprocess.stop
-      previous_traps&.each { |signal, handler| Signal.trap(signal, handler || "DEFAULT") }
-      Subprocess.reset
       $stdout = out if out
       $stderr = err if err
+      previous_traps&.each { |signal, handler| Signal.trap(signal, handler || "DEFAULT") }
+      Subprocess.reset
     end
 
     # Signals that stop the command. The first raises Interrupt, which exits

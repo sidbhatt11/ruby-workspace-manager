@@ -3,4 +3,9 @@
 
 require "rwm"
 
-exit(Rwm::CLI.run(ARGV))
+begin
+  exit(Rwm::CLI.run(ARGV))
+rescue Interrupt
+  # An interrupt that lands while the command restores its signal handlers.
+  exit(130)
+end
