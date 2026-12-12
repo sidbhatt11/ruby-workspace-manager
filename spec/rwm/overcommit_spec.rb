@@ -41,6 +41,73 @@ RSpec.describe Rwm::Overcommit do
       end
     end
 
+    def setup_with(dir, content)
+      path = File.join(dir, ".overcommit.yml")
+      File.write(path, content)
+      overcommit = described_class.new(dir)
+      allow(overcommit).to receive(:system).and_return(true)
+      overcommit.setup
+      File.read(path)
+    end
+
+    def rwm_hooks_enabled?(yaml)
+      config = YAML.safe_load(yaml)
+      %w[PrePush PostCommit].all? { |type| config.dig(type, "CustomScript", "enabled") == true }
+    end
+
+    it "keeps the user's comments and layout when adding its hooks" do
+      Dir.mktmpdir do |dir|
+        original = <<~YAML
+          # Team overcommit settings. Do not reorder.
+          PreCommit:
+            RuboCop:
+              enabled: true   # style gate
+
+          PostCommit:
+            # audit after every commit
+            BundleAudit:
+              enabled: true
+        YAML
+
+        result = setup_with(dir, original)
+
+        original.each_line { |line| expect(result).to include(line) }
+        expect(rwm_hooks_enabled?(result)).to be true
+      end
+    end
+
+    it "leaves a file that already enables its hooks byte for byte" do
+      Dir.mktmpdir do |dir|
+        original = "# keep\nPrePush:\n  CustomScript:\n    enabled: true\nPostCommit:\n  CustomScript:\n    enabled: true\n"
+
+        expect(setup_with(dir, original)).to eq(original)
+      end
+    end
+
+    it "leaves a CustomScript the user turned off alone and says what to add" do
+      Dir.mktmpdir do |dir|
+        original = "PrePush:\n  CustomScript:\n    enabled: false\n"
+
+        result = nil
+        expect { result = setup_with(dir, original) }.to output(/PrePush.*CustomScript.*enabled: true/m).to_stderr
+
+        expect(result).to start_with(original)
+        expect(YAML.safe_load(result).dig("PrePush", "CustomScript", "enabled")).to be false
+      end
+    end
+
+    it "leaves a section written in flow style alone and says what to add" do
+      Dir.mktmpdir do |dir|
+        original = "PostCommit: { BundleAudit: { enabled: true } }\n"
+
+        result = nil
+        expect { result = setup_with(dir, original) }.to output(/PostCommit/).to_stderr
+
+        expect(result).to start_with(original)
+        expect(YAML.safe_load(result)["PostCommit"]).to eq("BundleAudit" => { "enabled" => true })
+      end
+    end
+
     it "creates executable hook scripts" do
       Dir.mktmpdir do |dir|
         overcommit = described_class.new(dir)

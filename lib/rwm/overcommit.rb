@@ -5,18 +5,7 @@ require "fileutils"
 
 module Rwm
   class Overcommit
-    RWM_HOOKS = {
-      "PrePush" => {
-        "CustomScript" => {
-          "enabled" => true
-        }
-      },
-      "PostCommit" => {
-        "CustomScript" => {
-          "enabled" => true
-        }
-      }
-    }.freeze
+    HOOK_TYPES = %w[PrePush PostCommit].freeze
 
     PRE_PUSH_SCRIPT = <<~BASH
       #!/bin/bash
@@ -58,17 +47,82 @@ module Rwm
              out: File::NULL, err: File::NULL)
     end
 
+    # Edits .overcommit.yml as text, so the user's comments and layout survive.
+    # A hook that cannot be added by inserting lines is left for the user, with
+    # a warning saying what to add; the file is never rewritten wholesale.
     def configure_hooks
       config_path = File.join(@root, ".overcommit.yml")
+      original = File.exist?(config_path) ? File.read(config_path) : ""
+      text = original
+      added = []
 
-      existing = if File.exist?(config_path)
-                   YAML.safe_load(File.read(config_path)) || {}
-                 else
-                   {}
-                 end
+      HOOK_TYPES.each do |type|
+        updated = with_hook(text, type)
+        if updated.nil?
+          warn_add_by_hand(type)
+        elsif updated != text
+          text = updated
+          added << type
+        end
+      end
 
-      merged = deep_merge(existing, RWM_HOOKS)
-      File.write(config_path, YAML.dump(merged))
+      return if added.empty?
+
+      unless hooks_enabled?(text, added)
+        added.each { |type| warn_add_by_hand(type) }
+        return
+      end
+
+      File.write(config_path, text)
+    end
+
+    # The text with rwm's CustomScript hook enabled for type; the same text when
+    # it already is; nil when it can only be added by rewriting the file.
+    def with_hook(text, type)
+      config = YAML.safe_load(text) || {}
+      return nil unless config.is_a?(Hash)
+
+      section = config[type]
+      return text if section.is_a?(Hash) && section.dig("CustomScript", "enabled") == true
+      return append_section(text, type) unless config.key?(type)
+      return nil unless section.nil? || (section.is_a?(Hash) && !section.key?("CustomScript"))
+
+      insert_under_header(text, type)
+    rescue Psych::Exception
+      nil
+    end
+
+    def append_section(text, type)
+      text += "\n" unless text.empty? || text.end_with?("\n")
+      text += "\n" unless text.empty?
+      text + "# Added by rwm: runs rwm's #{type} hook script.\n#{type}:\n  CustomScript:\n    enabled: true\n"
+    end
+
+    # Inserts the hook right under an existing block-style "Type:" line, at the
+    # indentation the file already uses.
+    def insert_under_header(text, type)
+      lines = text.lines
+      headers = lines.each_index.select { |i| lines[i].match?(/\A#{type}:[ \t]*(#.*)?\n?\z/) }
+      return nil unless headers.size == 1
+
+      header = headers.first
+      child = lines[(header + 1)..].find { |line| line.match?(/\A[ \t]+[^\s#]/) }
+      indent = child ? child[/\A[ \t]+/] : "  "
+      lines[header] += "\n" unless lines[header].end_with?("\n")
+      lines.insert(header + 1, "#{indent}CustomScript:\n", "#{indent * 2}enabled: true\n")
+      lines.join
+    end
+
+    def hooks_enabled?(text, types)
+      config = YAML.safe_load(text)
+      types.all? { |type| config.dig(type, "CustomScript", "enabled") == true }
+    rescue Psych::Exception
+      false
+    end
+
+    def warn_add_by_hand(type)
+      $stderr.puts "Warning: could not add rwm's #{type} hook to .overcommit.yml without rewriting the file; " \
+                   "left it unchanged. To enable it, add:\n  #{type}:\n    CustomScript:\n      enabled: true"
     end
 
     def create_hook_scripts
@@ -82,18 +136,6 @@ module Rwm
       path = File.join(dir, name)
       File.write(path, content)
       File.chmod(0o755, path)
-    end
-
-    def deep_merge(base, override)
-      result = base.dup
-      override.each do |key, value|
-        if result[key].is_a?(Hash) && value.is_a?(Hash)
-          result[key] = deep_merge(result[key], value)
-        else
-          result[key] = value
-        end
-      end
-      result
     end
   end
 end
