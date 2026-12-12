@@ -288,7 +288,16 @@ RSpec.describe "Commands" do
         end
       end
 
-      it "falls back to the placeholder when git's name is not valid UTF-8, and leaves no half-built package" do
+      it "finds git's name for the first package of its kind, before apps/ or libs/ exists" do
+      with_workspace do |dir|
+        system("git", "-C", dir, "config", "user.name", "Grace Hopper")
+        FileUtils.rm_rf(File.join(dir, "apps"))
+
+        expect(scaffold_gemspec("app", "first").authors).to eq(["Grace Hopper"])
+      end
+    end
+
+    it "falls back to the placeholder when git's name is not valid UTF-8, and leaves no half-built package" do
       with_workspace do |dir|
         system("git", "-C", dir, "config", "user.name", "Jos\xE9".b)
 

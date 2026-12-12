@@ -37,7 +37,7 @@ module Rwm
         existing = workspace.packages.find { |pkg| pkg.name == name }
         raise PackageExistsError, existing.relative_path(workspace.root) if existing
 
-        scaffold(pkg_path, name, type)
+        scaffold(pkg_path, name, type, workspace.root)
         update_vscode_workspace(workspace)
 
         puts "Created #{type} '#{name}' at #{dir}/#{name}/"
@@ -75,9 +75,10 @@ module Rwm
         end.parse!(@argv)
       end
 
-      def scaffold(pkg_path, name, type)
-        # Worked out before anything is written, so nothing below can fail halfway.
-        author = git_author(File.dirname(pkg_path))
+      def scaffold(pkg_path, name, type, root)
+        # Worked out before anything is written, so nothing below can fail halfway;
+        # in the root, because libs/ or apps/ may not exist yet.
+        author = git_author(root)
         source_dir = type == "lib" ? "lib" : "app"
         FileUtils.mkdir_p(File.join(pkg_path, source_dir, name))
 
