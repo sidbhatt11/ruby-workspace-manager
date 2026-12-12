@@ -152,6 +152,20 @@ RSpec.describe Rwm::VscodeWorkspace do
       end
     end
 
+    it "leaves a file that is not valid UTF-8 untouched instead of crashing" do
+      Dir.mktmpdir("test-workspace") do |dir|
+        ws = described_class.new(dir)
+        content = %({"folders": [{"path": "\xFF"}]}\n).b
+        File.binwrite(ws.file_path, content)
+
+        result = nil
+        expect { result = ws.generate([]) }.to output(/left unchanged/).to_stderr
+
+        expect(result).to be false
+        expect(File.binread(ws.file_path)).to eq(content)
+      end
+    end
+
     it "leaves a file whose top level is not an object untouched" do
       Dir.mktmpdir("test-workspace") do |dir|
         ws = described_class.new(dir)

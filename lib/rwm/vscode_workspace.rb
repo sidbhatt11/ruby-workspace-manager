@@ -56,6 +56,8 @@ module Rwm
       return [{}, nil] unless File.exist?(file_path)
 
       text = File.read(file_path, encoding: Encoding::UTF_8)
+      return [nil, NOT_A_JSON_OBJECT] unless text.valid_encoding?
+
       return [{}, nil] if text.strip.empty?
 
       json, has_comments = strip_trailing_commas(text)
