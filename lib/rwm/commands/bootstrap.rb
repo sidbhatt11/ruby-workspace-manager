@@ -47,6 +47,11 @@ module Rwm
             $stderr.puts "  Run `overcommit --install` manually after installing the overcommit gem."
             puts "  Hooks added to .overcommit.yml (they activate once overcommit is installed)."
           end
+          if overcommit.changed_config
+            puts "  rwm added its hooks to .overcommit.yml. Overcommit runs no hooks until the change is signed."
+            puts "  Review .overcommit.yml, then run (each lists what it approves):"
+            Overcommit::SIGN_COMMANDS.each { |command| puts "    #{command}" }
+          end
         else
           puts "==> Installing git hooks..."
           hooks = GitHooks.new(workspace.root)

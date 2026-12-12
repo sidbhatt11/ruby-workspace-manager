@@ -14,23 +14,37 @@ module Rwm
     # Overcommit refuse the hook until someone signed it again.
     HOOKS = {
       "PrePush" => ["RwmCheck", { "command" => %w[bundle exec rwm check] }],
-      # requires_files with include: only when the commit changed a Gemfile.
-      "PostCommit" => ["RwmGraph", { "command" => %w[bundle exec rwm graph],
-                                     "requires_files" => true, "include" => ["**/Gemfile"] }]
+      # Only when the commit touched a Gemfile, deletions included: Overcommit's
+    # own file list (requires_files/include) leaves deleted files out.
+      "PostCommit" => ["RwmGraph", { "command" => ["sh", "-c", <<~SH.chomp] }]
+        if git diff-tree --no-commit-id --name-only -r HEAD | grep -q Gemfile; then exec bundle exec rwm graph; fi
+      SH
     }.freeze
+
+    # Overcommit runs no hook until its config, and each hook rwm adds, has
+    # been signed. rwm never signs: signing approves every unsigned change of
+    # that kind, a teammate's too, so the user runs these after reviewing what
+    # each one lists.
+    SIGN_COMMANDS = [
+      "bundle exec overcommit --sign",
+      "bundle exec overcommit --sign pre-push",
+      "bundle exec overcommit --sign post-commit"
+    ].freeze
+
+    # Whether the last #setup changed .overcommit.yml, so it needs signing.
+    attr_reader :changed_config
 
     def initialize(workspace_root)
       @root = workspace_root
     end
 
-    # Sets up overcommit: configures .overcommit.yml, installs the hooks and
-    # signs them and the config.
-    # Returns true if overcommit was installed successfully.
+    # Adds rwm's hooks to .overcommit.yml and installs Overcommit's git hooks;
+    # signing is left to the user (SIGN_COMMANDS). Returns true if Overcommit
+    # was installed.
     def setup
+      @changed_config = false
       configure_hooks
-      installed = install_hooks
-      sign_config if installed
-      installed
+      install_hooks
     end
 
     private
@@ -38,15 +52,6 @@ module Rwm
     def install_hooks
       system("bundle", "exec", "overcommit", "--install", chdir: @root,
              out: File::NULL, err: File::NULL)
-    end
-
-    # The config, and the hooks rwm added: Overcommit refuses to run a hook
-    # whose signature it has not recorded.
-    def sign_config
-      [[], ["pre-push"], ["post-commit"]].each do |hook|
-        system("bundle", "exec", "overcommit", "--sign", *hook, chdir: @root,
-               out: File::NULL, err: File::NULL)
-      end
     end
 
     # Edits .overcommit.yml as text, so the user's comments and layout survive.
@@ -76,6 +81,7 @@ module Rwm
       end
 
       File.write(config_path, text)
+      @changed_config = true
     end
 
     # The text with rwm's hook enabled for type; the same text when
@@ -98,7 +104,7 @@ module Rwm
     def append_section(text, type)
       text += "\n" unless text.empty? || text.end_with?("\n")
       text += "\n" unless text.empty?
-      text + "# Added by rwm: runs rwm's #{type} hook script.\n#{type}:\n" + hook_lines(type, "  ").join
+      text + "# Added by rwm: its #{HOOKS[type].first} hook.\n#{type}:\n" + hook_lines(type, "  ").join
     end
 
     # Inserts the hook right under an existing block-style "Type:" line, at the

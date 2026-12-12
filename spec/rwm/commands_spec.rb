@@ -1287,6 +1287,23 @@ RSpec.describe "Commands" do
       end
     end
 
+    it "after adding its hooks to .overcommit.yml, says how to sign them and signs nothing itself" do
+      with_workspace(packages: { auth: { type: :lib } }) do
+        File.write(".overcommit.yml", "# overcommit\n")
+        stub_bundle_commands
+        allow_any_instance_of(Rwm::Overcommit).to receive(:system).and_return(true)
+
+        output = StringIO.new
+        $stdout = output
+        result = described_class.new([]).run
+        $stdout = STDOUT
+
+        expect(result).to eq(0)
+        expect(output.string).to include(*Rwm::Overcommit::SIGN_COMMANDS)
+        expect(File.read(".overcommit.yml")).to include("RwmCheck:", "RwmGraph:")
+      end
+    end
+
     it "warns when git hooks setup fails" do
       with_workspace(packages: { auth: { type: :lib } }) do
         stub_bundle_commands

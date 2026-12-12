@@ -8,10 +8,11 @@ RSpec.describe "git hooks installed by bootstrap" do
   def workspace(name)
     dir = new_repo(name)
     yield dir if block_given?
-    expect_ok(rwm("init", dir: dir))
+    init_out = expect_ok(rwm("init", dir: dir)).out
     expect_ok(rwm("new", "lib", "core", dir: dir))
     expect_ok(rwm("new", "app", "web", dir: dir))
-    expect_ok(rwm("bootstrap", dir: dir))
+    # rwm init runs bootstrap too; together they are everything bootstrap said.
+    @bootstrap_out = init_out + expect_ok(rwm("bootstrap", dir: dir)).out
     dir
   end
 
@@ -86,12 +87,23 @@ RSpec.describe "git hooks installed by bootstrap" do
         RUBY
         write(File.join(dir, ".overcommit.yml"), "# team settings: keep this comment\nPreCommit:\n  ALL:\n    enabled: false\n")
       end
+      expect_ok(rwm("new", "lib", "old", dir: @dir))
     end
 
-    it "enables rwm's scripts in .overcommit.yml and keeps the user's comments" do
-      config = File.read(File.join(@dir, ".overcommit.yml"))
+    def graph_packages(dir)
+      JSON.parse(File.read(File.join(dir, ".rwm", "graph.json")))["packages"].keys
+    end
 
+    # Signing approves every unsigned hook of that kind, a teammate's too, so
+    # rwm prints the commands and the user runs them, as here.
+    it "adds its hooks, keeps the user's comments, and tells the user how to sign the change" do
+      config = File.read(File.join(@dir, ".overcommit.yml"))
       expect(config).to include("# team settings: keep this comment", "PrePush:", "PostCommit:", "RwmCheck:", "RwmGraph:")
+
+      commands = @bootstrap_out.lines.map(&:strip).select { |line| line.start_with?("bundle exec overcommit --sign") }
+      expect(commands).to eq(["bundle exec overcommit --sign", "bundle exec overcommit --sign pre-push",
+                              "bundle exec overcommit --sign post-commit"])
+      commands.each { |command| E2E.run!(*command.split, dir: @dir) }
     end
 
     it "post-commit, through Overcommit, rebuilds the graph when a commit changes a Gemfile" do
@@ -102,6 +114,15 @@ RSpec.describe "git hooks installed by bootstrap" do
       commit_all(@dir, "web uses core")
 
       expect(graph_edges(@dir)).to eq("web" => ["core"])
+    end
+
+    it "post-commit, through Overcommit, rebuilds the graph when a commit deletes a package" do
+      expect(graph_packages(@dir)).to include("old")
+      FileUtils.rm_rf(File.join(@dir, "libs", "old"))
+
+      commit_all(@dir, "drop old")
+
+      expect(graph_packages(@dir)).not_to include("old")
     end
 
     it "pre-push, through Overcommit, blocks a push that breaks the conventions" do

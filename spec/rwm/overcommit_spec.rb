@@ -14,9 +14,8 @@ RSpec.describe Rwm::Overcommit do
 
         config = YAML.safe_load(File.read(File.join(dir, ".overcommit.yml")))
         expect(config["PrePush"]["RwmCheck"]).to eq("enabled" => true, "command" => %w[bundle exec rwm check])
-        expect(config["PostCommit"]["RwmGraph"]).to eq(
-          "enabled" => true, "command" => %w[bundle exec rwm graph], "requires_files" => true, "include" => ["**/Gemfile"]
-        )
+        expect(config["PostCommit"]["RwmGraph"]["command"]).to start_with("sh", "-c")
+        expect(config["PostCommit"]["RwmGraph"]["command"].last).to include("git diff-tree", "bundle exec rwm graph")
       end
     end
 
@@ -39,9 +38,8 @@ RSpec.describe Rwm::Overcommit do
         expect(config["PostCommit"]["BundleAudit"]["enabled"]).to be true
         # RWM hooks added
         expect(config["PrePush"]["RwmCheck"]).to eq("enabled" => true, "command" => %w[bundle exec rwm check])
-        expect(config["PostCommit"]["RwmGraph"]).to eq(
-          "enabled" => true, "command" => %w[bundle exec rwm graph], "requires_files" => true, "include" => ["**/Gemfile"]
-        )
+        expect(config["PostCommit"]["RwmGraph"]["command"]).to start_with("sh", "-c")
+        expect(config["PostCommit"]["RwmGraph"]["command"].last).to include("git diff-tree", "bundle exec rwm graph")
       end
     end
 
@@ -182,17 +180,19 @@ RSpec.describe Rwm::Overcommit do
       end
     end
 
-    it "signs the config and both of its hooks once Overcommit is installed" do
+    # Signing approves every unsigned change of that kind, a teammate's too,
+    # so it is left to the user.
+    it "never signs anything, and reports when it changed the config" do
       Dir.mktmpdir do |dir|
         overcommit = described_class.new(dir)
         allow(overcommit).to receive(:system).and_return(true)
 
         overcommit.setup
+        expect(overcommit.changed_config).to be true
+        overcommit.setup
+        expect(overcommit.changed_config).to be false
 
-        [[], ["pre-push"], ["post-commit"]].each do |hook|
-          expect(overcommit).to have_received(:system)
-            .with("bundle", "exec", "overcommit", "--sign", *hook, hash_including(chdir: dir))
-        end
+        expect(overcommit).not_to have_received(:system).with("bundle", "exec", "overcommit", "--sign", any_args)
       end
     end
 
